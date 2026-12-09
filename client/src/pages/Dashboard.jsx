@@ -428,8 +428,8 @@ const SleepHistoryView = () => {
     return () => clearInterval(interval);
   }, [backendUrl]);
 
-  // Compute filtered Weekly Pattern for the selected week
-  const { filteredPattern, weekRangeLabel } = React.useMemo(() => {
+  // Compute filtered Weekly Pattern and matching Recent Sessions for the selected week
+  const { filteredPattern, filteredRecentSessions, weekRangeLabel } = React.useMemo(() => {
     const sessions = sleepHistory.recentSessions || [];
     const pattern = createWeeklyPattern(sessions, weekFilter);
 
@@ -444,11 +444,17 @@ const SleepHistoryView = () => {
     windowEnd.setDate(now.getDate() - offset);
     windowEnd.setHours(23, 59, 59, 999);
 
+    const filteredSessions = sessions.filter((session) => {
+      const refDate = new Date(session.endTime || session.startTime);
+      return refDate >= windowStart && refDate <= windowEnd;
+    });
+
     const fmt = (d) =>
       d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
     return {
       filteredPattern: pattern,
+      filteredRecentSessions: filteredSessions,
       weekRangeLabel: `${fmt(windowStart)} – ${fmt(windowEnd)}`,
     };
   }, [sleepHistory.recentSessions, weekFilter]);
@@ -638,49 +644,60 @@ const SleepHistoryView = () => {
         {/* Recent Sessions */}
         {sleepHistory.recentSessions.length > 0 && (
           <div className="bg-gray-800/50 rounded-xl p-6">
-            <h3 className="text-lg text-white font-light mb-4">
-              Recent Sleep Sessions
-            </h3>
-            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
-              {sleepHistory.recentSessions.map((session, index) => (
-                <div
-                  key={session.id || index}
-                  className="flex justify-between items-center py-2 border-b border-gray-700/30 last:border-b-0"
-                >
-                  <div>
-                    <div className="text-sm text-white">
-                      {new Date(session.endTime || session.startTime).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        weekday: 'short',
-                      })}
-                    </div>
-                    <div className="text-xs text-gray-400">
-                      {new Date(session.startTime).toLocaleTimeString(
-                        'en-US',
-                        {
+            <div className="mb-4">
+              <h3 className="text-lg text-white font-light">
+                Recent Sleep Sessions
+              </h3>
+              <p className="text-xs text-gray-400 mt-0.5">
+                {weekFilter === 'thisWeek' ? 'This Week' : 'Last Week'} ({weekRangeLabel}) • {filteredRecentSessions.length} session{filteredRecentSessions.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+            {filteredRecentSessions.length > 0 ? (
+              <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
+                {filteredRecentSessions.map((session, index) => (
+                  <div
+                    key={session.id || index}
+                    className="flex justify-between items-center py-2 border-b border-gray-700/30 last:border-b-0"
+                  >
+                    <div>
+                      <div className="text-sm text-white">
+                        {new Date(session.endTime || session.startTime).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          weekday: 'short',
+                        })}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {new Date(session.startTime).toLocaleTimeString(
+                          'en-US',
+                          {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }
+                        )}{' '}
+                        -{' '}
+                        {new Date(session.endTime).toLocaleTimeString('en-US', {
                           hour: '2-digit',
                           minute: '2-digit',
-                        }
-                      )}{' '}
-                      -{' '}
-                      {new Date(session.endTime).toLocaleTimeString('en-US', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                        })}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm text-white">
+                        {formatSleepTime(calculateSessionDuration(session))}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        Quality: {calculateSleepQuality(session)}%
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-sm text-white">
-                      {formatSleepTime(calculateSessionDuration(session))}
-                    </div>
-                    <div className="text-xs text-gray-400">
-                      Quality: {calculateSleepQuality(session)}%
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-sm text-gray-400">
+                No sleep sessions recorded for {weekRangeLabel}.
+              </div>
+            )}
           </div>
         )}
       </div>
