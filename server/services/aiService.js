@@ -384,26 +384,21 @@ export async function buildDailyFeatures(userId, seqLen = SEQ_LEN) {
     });
   }
 
-  const MIN_DAYS = 5;
-  const IDEAL_DAYS = 14;
+  const MIN_DAYS = seqLen;
+  const IDEAL_DAYS = seqLen;
   const trimmedDays = daysPayload.slice(-IDEAL_DAYS);
 
   if (trimmedDays.length < MIN_DAYS) {
     return {
       insufficientData: true,
-      message: `Insufficient days of data. Need at least ${MIN_DAYS} days to generate a baseline prediction (ideal is ${IDEAL_DAYS} days), but only have ${trimmedDays.length}.`,
+      message: `Insufficient days of data. Need ${MIN_DAYS} days of wearable data for a ${MIN_DAYS}-day prediction, but only have ${trimmedDays.length}.`,
       days: null,
     };
   }
 
-  let warningMessage = null;
-  if (trimmedDays.length < IDEAL_DAYS) {
-    warningMessage = `Prediction generated using ${trimmedDays.length} days of data. Keep syncing your data for better accuracy!`;
-  }
-
   return {
     insufficientData: false,
-    message: warningMessage,
+    message: null,
     days: trimmedDays,
   };
 }
@@ -431,18 +426,18 @@ async function callInsomniaModel(userId, days) {
 //-----------------------------------------------------
 // Public function used by controller
 //-----------------------------------------------------
-export async function getInsomniaRisk(userId) {
+export async function getInsomniaRisk(userId, seqLen = SEQ_LEN) {
   try {
-    console.log("[AI] getInsomniaRisk for user:", userId);
+    console.log("[AI] getInsomniaRisk for user:", userId, "windowDays:", seqLen);
 
-    const featureResult = await buildDailyFeatures(userId, SEQ_LEN);
+    const featureResult = await buildDailyFeatures(userId, seqLen);
 
     if (featureResult.insufficientData || !featureResult.days) {
       return {
         insufficientData: true,
         message:
           featureResult.message ||
-          `Insufficient wearable data to compute insomnia risk for the last ${SEQ_LEN} days.`,
+          `Insufficient wearable data to compute insomnia risk for the last ${seqLen} days.`,
         risk: null,
       };
     }

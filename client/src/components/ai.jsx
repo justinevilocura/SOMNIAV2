@@ -1,18 +1,67 @@
 // src/components/AI.jsx
 
-import React, { useState, useContext } from "react";
+import React, { useState, useEffect, useMemo, useContext } from "react";
 import { motion } from "framer-motion";
 import axios from "axios";
 import { AppContext } from "../context/AppContext";
-import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
+import { ExclamationTriangleIcon, ClockIcon } from "@heroicons/react/24/outline";
+
+const ANALYSIS_PERIODS = [
+  { days: 7, label: "7 Days", subtitle: "Short-term" },
+  { days: 14, label: "14 Days", subtitle: "Mid-term" },
+  { days: 30, label: "30 Days", subtitle: "Long-term" },
+];
 
 const AI = ({ onPredictionSuccess }) => {
   const { backendUrl } = useContext(AppContext);
 
+  const [selectedDays, setSelectedDays] = useState(14);
+  const [sleepSessions, setSleepSessions] = useState([]);
   const [risk, setRisk] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | ok | no-data | error
   const [message, setMessage] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
+
+  useEffect(() => {
+    if (!backendUrl) return;
+    axios
+      .get(`${backendUrl}/api/sleepSession/history`, {
+        withCredentials: true,
+        timeout: 10000,
+      })
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data?.data?.sessions)) {
+          setSleepSessions(res.data.data.sessions);
+        }
+      })
+      .catch(() => {});
+  }, [backendUrl]);
+
+  const { rangeLabel, nightsWithData } = useMemo(() => {
+    const now = new Date();
+    const start = new Date(now);
+    start.setDate(now.getDate() - (selectedDays - 1));
+    start.setHours(0, 0, 0, 0);
+
+    const end = new Date(now);
+    end.setHours(23, 59, 59, 999);
+
+    const uniqueDays = new Set();
+    sleepSessions.forEach((s) => {
+      const ref = new Date(s.endTime || s.startTime);
+      if (ref >= start && ref <= end) {
+        uniqueDays.add(ref.toDateString());
+      }
+    });
+
+    const fmt = (d) =>
+      d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    return {
+      rangeLabel: `${fmt(start)} – ${fmt(end)}`,
+      nightsWithData: uniqueDays.size,
+    };
+  }, [sleepSessions, selectedDays]);
 
   const logDebug = (label, data) => {
     console.log(`[AI.jsx] ${label}`, data);
@@ -38,7 +87,7 @@ const AI = ({ onPredictionSuccess }) => {
 
       const res = await axios.post(
         url,
-        {}, // no body; user comes from cookie + userAuth on the server
+        { days: selectedDays },
         {
           withCredentials: true,
           timeout: 20000,
@@ -114,10 +163,54 @@ const AI = ({ onPredictionSuccess }) => {
               )}
             </div>
             <p className="text-xs sm:text-sm text-gray-400 leading-relaxed">
-              Run the model to estimate your current insomnia risk based on
-              your recent wearable data. You can generate a new prediction
-              any time you have fresh data.
+              Run the model to estimate your current insomnia risk based on your
+              recent wearable data. Choose how many days of sleep data to
+              analyze, then generate a new prediction any time you have fresh
+              data.
             </p>
+          </div>
+
+          {/* Analysis Period Selector */}
+          <div className="w-full text-left mb-6">
+            <h3 className="text-sm font-medium text-white">
+              Select Analysis Period
+            </h3>
+            <p className="text-xs text-gray-400 mt-0.5 mb-3">
+              Choose how much recent sleep data Somnia should analyze.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {ANALYSIS_PERIODS.map((period) => {
+                const isSelected = selectedDays === period.days;
+                return (
+                  <button
+                    key={period.days}
+                    type="button"
+                    onClick={() => setSelectedDays(period.days)}
+                    disabled={isLoading}
+                    className={`rounded-xl px-4 py-3.5 text-center border transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-blue-500/15 border-blue-500 text-white shadow-sm shadow-blue-500/20"
+                        : "bg-gray-800/40 border-gray-700/50 text-gray-300 hover:border-gray-600 hover:bg-gray-800/60"
+                    } disabled:opacity-50 disabled:cursor-not-allowed`}
+                  >
+                    <div className="text-sm font-semibold">{period.label}</div>
+                    <div className="text-[11px] text-gray-400 mt-0.5">
+                      {period.subtitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-gray-400 mt-3">
+              <ClockIcon className="w-4 h-4 text-gray-400 shrink-0" />
+              <span>
+                Analyzing <strong className="text-gray-200">{rangeLabel}</strong> ·{" "}
+                <strong className="text-gray-200">
+                  {nightsWithData} of {selectedDays}
+                </strong>{" "}
+                nights have data
+              </span>
+            </div>
           </div>
 
           {/* Score / state */}

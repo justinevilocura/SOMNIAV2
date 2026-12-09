@@ -33,10 +33,13 @@ export async function calculateInsomniaRisk(req, res) {
       });
     }
 
-    console.log("[AI] calculateInsomniaRisk for user:", userId);
+    const requestedDays = parseInt(req.body?.days, 10);
+    const windowDays = [7, 14, 30].includes(requestedDays) ? requestedDays : 14;
+
+    console.log("[AI] calculateInsomniaRisk for user:", userId, "windowDays:", windowDays);
 
     // 1) Call AI service wrapper
-    const aiResult = await getInsomniaRisk(userId);
+    const aiResult = await getInsomniaRisk(userId, windowDays);
     console.log("[AI] getInsomniaRisk result:", aiResult);
 
     const { insufficientData, message, risk } = aiResult;
@@ -69,6 +72,7 @@ export async function calculateInsomniaRisk(req, res) {
     const riskDoc = await InsomniaRisk.create({
       user: userId,
       risk,
+      windowDays,
       source: "AI_MODEL",
       createdAt: new Date(),
     });
