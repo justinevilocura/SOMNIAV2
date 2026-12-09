@@ -428,8 +428,14 @@ const SleepHistoryView = () => {
     return () => clearInterval(interval);
   }, [backendUrl]);
 
-  // Compute filtered Weekly Pattern and matching Recent Sessions for the selected week
-  const { filteredPattern, filteredRecentSessions, weekRangeLabel } = React.useMemo(() => {
+  // Compute filtered Weekly Pattern, Recent Sessions, and summary metrics for the selected week
+  const {
+    filteredPattern,
+    filteredRecentSessions,
+    weekRangeLabel,
+    weekAverageSleepTime,
+    weekSleepEfficiency,
+  } = React.useMemo(() => {
     const sessions = sleepHistory.recentSessions || [];
     const pattern = createWeeklyPattern(sessions, weekFilter);
 
@@ -449,6 +455,30 @@ const SleepHistoryView = () => {
       return refDate >= windowStart && refDate <= windowEnd;
     });
 
+    let weekAvgSleep = 0;
+    let weekEff = 0;
+
+    if (filteredSessions.length > 0) {
+      let totalSleepMin = 0;
+      let totalBedMin = 0;
+      filteredSessions.forEach((session) => {
+        const durHrs = calculateSessionDuration(session);
+        totalSleepMin += durHrs * 60;
+        const bedMs = new Date(session.endTime) - new Date(session.startTime);
+        if (!isNaN(bedMs) && bedMs > 0) {
+          totalBedMin += bedMs / (1000 * 60);
+        }
+      });
+      weekAvgSleep = totalSleepMin / filteredSessions.length / 60;
+      weekEff =
+        totalBedMin > 0
+          ? Math.min(100, Math.round((totalSleepMin / totalBedMin) * 100))
+          : 0;
+    } else if (sessions.length === 0) {
+      weekAvgSleep = sleepHistory.averageSleepTime;
+      weekEff = sleepHistory.sleepEfficiency;
+    }
+
     const fmt = (d) =>
       d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
@@ -456,8 +486,10 @@ const SleepHistoryView = () => {
       filteredPattern: pattern,
       filteredRecentSessions: filteredSessions,
       weekRangeLabel: `${fmt(windowStart)} – ${fmt(windowEnd)}`,
+      weekAverageSleepTime: weekAvgSleep,
+      weekSleepEfficiency: weekEff,
     };
-  }, [sleepHistory.recentSessions, weekFilter]);
+  }, [sleepHistory.recentSessions, sleepHistory.averageSleepTime, sleepHistory.sleepEfficiency, weekFilter]);
 
   if (loading) {
     return (
@@ -496,21 +528,25 @@ const SleepHistoryView = () => {
           <div className="bg-gray-800/50 p-4 rounded-xl">
             <div className="text-sm text-gray-400">Average Sleep Time</div>
             <div className="text-xl text-white mt-1">
-              {formatSleepTime(sleepHistory.averageSleepTime)}
+              {formatSleepTime(weekAverageSleepTime)}
             </div>
-            <div className="text-xs text-gray-500 mt-1">Last 30 days</div>
+            <div className="text-xs text-gray-500 mt-1">
+              {weekFilter === 'thisWeek' ? 'This Week' : 'Last Week'} ({weekRangeLabel})
+            </div>
           </div>
           <div className="bg-gray-800/50 p-4 rounded-xl">
             <div className="text-sm text-gray-400">Sleep Efficiency</div>
             <div className="text-xl text-white mt-1">
-              {sleepHistory.sleepEfficiency}%
+              {weekSleepEfficiency}%
             </div>
             <div className="text-xs text-gray-500 mt-1">
-              {sleepHistory.sleepEfficiency >= 90
+              {weekSleepEfficiency === 0
+                ? 'No sessions recorded'
+                : weekSleepEfficiency >= 90
                 ? 'Excellent'
-                : sleepHistory.sleepEfficiency >= 85
+                : weekSleepEfficiency >= 85
                 ? 'Good'
-                : sleepHistory.sleepEfficiency >= 75
+                : weekSleepEfficiency >= 75
                 ? 'Fair'
                 : 'Needs improvement'}
             </div>
