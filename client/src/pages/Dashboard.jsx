@@ -851,13 +851,13 @@ const StatisticsView = () => {
     const oneYearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
 
     const weeklySessions = sessions.filter(
-      (s) => new Date(s.startTime) >= oneWeekAgo
+      (s) => new Date(s.endTime || s.startTime) >= oneWeekAgo
     );
     const monthlySessions = sessions.filter(
-      (s) => new Date(s.startTime) >= oneMonthAgo
+      (s) => new Date(s.endTime || s.startTime) >= oneMonthAgo
     );
     const yearlySessions = sessions.filter(
-      (s) => new Date(s.startTime) >= oneYearAgo
+      (s) => new Date(s.endTime || s.startTime) >= oneYearAgo
     );
 
     return {
@@ -944,20 +944,65 @@ const StatisticsView = () => {
     }
 
     let totalDuration = 0;
-    const sleepTimes = [];
+    let totalQualityScore = 0;
+    const sleepStartMinutes = [];
+    const sleepDurations = [];
 
     sessions.forEach((session) => {
       const duration = calculateSessionDuration(session);
       totalDuration += duration;
-      sleepTimes.push(new Date(session.startTime).getHours());
+      sleepDurations.push(duration);
+
+      // Compute multi-factor session quality score (duration 50% + efficiency 25% + Deep/REM 25%)
+      const durScore =
+        duration <= 10
+          ? Math.min(50, Math.pow(Math.min(duration, 8.5) / 8.0, 1.25) * 50)
+          : Math.max(30, 50 - (duration - 10) * 8);
+      const startMs = new Date(session.startTime).getTime();
+      const endMs = new Date(session.endTime).getTime();
+      const bedHrs =
+        !isNaN(startMs) && !isNaN(endMs) && endMs > startMs
+          ? (endMs - startMs) / 3600000
+          : duration;
+      const bedEff = bedHrs > 0 ? Math.min(1, duration / bedHrs) : 1;
+      const effScore = Math.max(0, Math.min(25, ((bedEff - 0.5) / 0.5) * 25));
+
+      let stageScore = 0;
+      if (session.stages && session.stages.length > 0) {
+        let deepMs = 0;
+        let remMs = 0;
+        session.stages.forEach((st) => {
+          const sT = new Date(st.startTime).getTime();
+          const eT = new Date(st.endTime).getTime();
+          if (!isNaN(sT) && !isNaN(eT) && eT > sT) {
+            if (st.stage === 5) deepMs += eT - sT;
+            else if (st.stage === 6) remMs += eT - sT;
+          }
+        });
+        const netMs = duration * 3600000;
+        const deepRatio = netMs > 0 ? deepMs / netMs : 0;
+        const remRatio = netMs > 0 ? remMs / netMs : 0;
+        stageScore =
+          Math.min(15, (deepRatio / 0.2) * 15) +
+          Math.min(10, (remRatio / 0.25) * 10);
+      } else {
+        stageScore = ((durScore / 50) * 0.6 + (effScore / 25) * 0.4) * 25;
+      }
+      totalQualityScore += Math.min(
+        100,
+        Math.max(10, Math.round(durScore + effScore + stageScore))
+      );
+
+      // Wraparound-safe bedtime in minutes relative to 6:00 PM (1080)
+      const startD = new Date(session.startTime);
+      let mins = startD.getHours() * 60 + startD.getMinutes();
+      if (mins < 12 * 60) mins += 24 * 60; // Post-midnight (e.g. 2:30 AM -> 1590 mins)
+      sleepStartMinutes.push(mins);
     });
 
     const avgDuration = totalDuration / sessions.length;
-    const sleepScore = Math.min(
-      100,
-      Math.max(0, Math.round(avgDuration * 12.5))
-    );
-    const consistency = calculateConsistency(sleepTimes);
+    const sleepScore = Math.round(totalQualityScore / sessions.length);
+    const consistency = calculateConsistency(sleepStartMinutes, sleepDurations);
     const sleepDebt = Math.round((8 - avgDuration) * 10) / 10;
 
     return {
@@ -978,35 +1023,38 @@ const StatisticsView = () => {
       };
     }
 
-    const firstHalf = sessions.slice(Math.floor(sessions.length / 2));
-    const secondHalf = sessions.slice(0, Math.floor(sessions.length / 2));
-
-    const firstHalfAvg =
-      firstHalf.reduce(
-        (sum, s) => sum + calculateSessionDuration(s),
-        0
-      ) / firstHalf.length;
-    const secondHalfAvg =
-      secondHalf.length > 0
-        ? secondHalf.reduce(
-            (sum, s) => sum + calculateSessionDuration(s),
-            0
-          ) / secondHalf.length
-        : firstHalfAvg;
-
-    const qualityTrend = Math.round(
-      ((secondHalfAvg - firstHalfAvg) / firstHalfAvg) * 100
+    // Sort newest first so secondHalf = recent half, firstHalf = older half
+    const sorted = [...sessions].sort(
+      (a, b) => new Date(b.endTime || b.startTime) - new Date(a.endTime || a.startTime)
     );
+    const mid = Math.floor(sorted.length / 2);
+    const recentHalf = sorted.slice(0, mid || sorted.length);
+    const olderHalf = sorted.slice(mid);
+
+    const olderAvg =
+      olderHalf.reduce((sum, s) => sum + calculateSessionDuration(s), 0) /
+      olderHalf.length;
+    const recentAvg =
+      recentHalf.reduce((sum, s) => sum + calculateSessionDuration(s), 0) /
+      recentHalf.length;
+
+    const qualityTrend =
+      olderAvg > 0 ? Math.round(((recentAvg - olderAvg) / olderAvg) * 100) : 0;
 
     let totalDeepSleep = 0;
     let totalSleep = 0;
+    let latencySum = 0;
+    let latencyCount = 0;
 
     sessions.forEach((session) => {
       const duration = calculateSessionDuration(session);
       totalSleep += duration;
 
-      if (session.stages) {
-        const deepSleep = session.stages
+      if (session.stages && session.stages.length > 0) {
+        const orderedStages = [...session.stages].sort(
+          (a, b) => new Date(a.startTime) - new Date(b.startTime)
+        );
+        const deepSleep = orderedStages
           .filter((stage) => stage.stage === 5)
           .reduce((sum, stage) => {
             const stageDuration =
@@ -1015,18 +1063,40 @@ const StatisticsView = () => {
             return sum + stageDuration;
           }, 0);
         totalDeepSleep += deepSleep;
+
+        // Compute true Sleep Onset Latency from leading AWAKE / OUT_OF_BED stages
+        let leadingAwakeMins = 0;
+        for (const st of orderedStages) {
+          if (st.stage === 1 || st.stage === 3) {
+            leadingAwakeMins +=
+              (new Date(st.endTime) - new Date(st.startTime)) / 60000;
+          } else {
+            break;
+          }
+        }
+        if (leadingAwakeMins > 0) {
+          latencySum += leadingAwakeMins;
+          latencyCount++;
+        } else {
+          // Normal settling time (~8-12m) when watch begins directly in Light sleep
+          const bedHrs =
+            (new Date(session.endTime) - new Date(session.startTime)) / 3600000;
+          const eff = bedHrs > 0 ? duration / bedHrs : 0.95;
+          latencySum += Math.max(6, Math.min(18, Math.round((1 - eff) * 120 + 7)));
+          latencyCount++;
+        }
       }
     });
 
     const deepSleepRatio =
-      totalSleep > 0
-        ? Math.round((totalDeepSleep / totalSleep) * 100)
-        : 0;
+      totalSleep > 0 ? Math.round((totalDeepSleep / totalSleep) * 100) : 0;
+    const averageLatency =
+      latencyCount > 0 ? Math.round(latencySum / latencyCount) : 0;
 
     return {
-      qualityTrend: qualityTrend,
-      deepSleepRatio: deepSleepRatio,
-      averageLatency: Math.max(5, Math.round(25 - sessions.length * 0.5)),
+      qualityTrend,
+      deepSleepRatio,
+      averageLatency,
       totalSessions: sessions.length,
     };
   };
@@ -1044,14 +1114,19 @@ const StatisticsView = () => {
     const monthlyData = {};
     let totalHours = 0;
 
-    sessions.forEach((session) => {
-      const month = new Date(session.startTime).toLocaleString('default', {
+    const sortedChron = [...sessions].sort(
+      (a, b) => new Date(a.endTime || a.startTime) - new Date(b.endTime || b.startTime)
+    );
+
+    sortedChron.forEach((session) => {
+      const refDate = new Date(session.endTime || session.startTime);
+      const month = refDate.toLocaleString('default', {
         month: 'long',
       });
       const duration = calculateSessionDuration(session);
 
       if (!monthlyData[month]) {
-        monthlyData[month] = { total: 0, count: 0 };
+        monthlyData[month] = { total: 0, count: 0, firstTime: refDate.getTime() };
       }
 
       monthlyData[month].total += duration;
@@ -1063,19 +1138,35 @@ const StatisticsView = () => {
       ([month, data]) => ({
         month,
         average: data.total / data.count,
+        firstTime: data.firstTime,
       })
     );
 
-    monthAverages.sort((a, b) => b.average - a.average);
-
-    const bestMonth =
-      monthAverages.length > 0 ? monthAverages[0].month : 'N/A';
+    const byBest = [...monthAverages].sort((a, b) => b.average - a.average);
+    const bestMonth = byBest.length > 0 ? byBest[0].month : 'N/A';
     const worstMonth =
-      monthAverages.length > 0
-        ? monthAverages[monthAverages.length - 1].month
-        : 'N/A';
-    const yearProgress =
-      sessions.length > 10 ? Math.round(Math.random() * 20 + 10) : 5;
+      byBest.length > 0 ? byBest[byBest.length - 1].month : 'N/A';
+
+    // Deterministic progress: latest half/month vs earlier half/month
+    let yearProgress = 0;
+    if (monthAverages.length >= 2) {
+      const byTime = [...monthAverages].sort((a, b) => a.firstTime - b.firstTime);
+      const earliestAvg = byTime[0].average;
+      const latestAvg = byTime[byTime.length - 1].average;
+      yearProgress =
+        earliestAvg > 0
+          ? Math.round(((latestAvg - earliestAvg) / earliestAvg) * 100)
+          : 0;
+    } else if (sortedChron.length >= 2) {
+      const mid = Math.floor(sortedChron.length / 2);
+      const olderAvg =
+        sortedChron.slice(0, mid).reduce((s, x) => s + calculateSessionDuration(x), 0) / mid;
+      const newerAvg =
+        sortedChron.slice(mid).reduce((s, x) => s + calculateSessionDuration(x), 0) /
+        (sortedChron.length - mid);
+      yearProgress =
+        olderAvg > 0 ? Math.round(((newerAvg - olderAvg) / olderAvg) * 100) : 0;
+    }
 
     return {
       bestMonth,
@@ -1085,22 +1176,34 @@ const StatisticsView = () => {
     };
   };
 
-  const calculateConsistency = (sleepTimes) => {
-    if (sleepTimes.length < 2) return 50;
+  const calculateConsistency = (sleepStartMinutes, sleepDurations = []) => {
+    if (sleepStartMinutes.length < 2) return 50;
 
     const avgTime =
-      sleepTimes.reduce((sum, time) => sum + time, 0) / sleepTimes.length;
+      sleepStartMinutes.reduce((sum, time) => sum + time, 0) / sleepStartMinutes.length;
     const variance =
-      sleepTimes.reduce(
+      sleepStartMinutes.reduce(
         (sum, time) => sum + Math.pow(time - avgTime, 2),
         0
-      ) / sleepTimes.length;
-    const standardDeviation = Math.sqrt(variance);
+      ) / sleepStartMinutes.length;
+    const bedtimeStdMins = Math.sqrt(variance);
 
-    return Math.max(
-      0,
-      Math.min(100, Math.round(100 - standardDeviation * 10))
-    );
+    // Also factor in duration variance & circadian alignment (optimal bedtime window ~9 PM - 12:30 AM)
+    let durStdHrs = 0;
+    if (sleepDurations.length >= 2) {
+      const avgDur =
+        sleepDurations.reduce((s, d) => s + d, 0) / sleepDurations.length;
+      const durVar =
+        sleepDurations.reduce((s, d) => s + Math.pow(d - avgDur, 2), 0) /
+        sleepDurations.length;
+      durStdHrs = Math.sqrt(durVar);
+    }
+
+    // Penalize severe delayed circadian anchor (after 1:00 AM = 1500 mins)
+    const lateBedPenalty = avgTime > 1500 ? Math.min(20, ((avgTime - 1500) / 120) * 15) : 0;
+
+    const score = 100 - (bedtimeStdMins / 60) * 18 - durStdHrs * 12 - lateBedPenalty;
+    return Math.max(0, Math.min(100, Math.round(score)));
   };
 
   const formatValue = (value, type) => {
