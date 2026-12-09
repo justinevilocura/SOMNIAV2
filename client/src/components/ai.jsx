@@ -6,7 +6,7 @@ import axios from "axios";
 import { AppContext } from "../context/AppContext";
 import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 
-const AI = () => {
+const AI = ({ onPredictionSuccess }) => {
   const { backendUrl } = useContext(AppContext);
 
   const [risk, setRisk] = useState(null);
@@ -56,6 +56,9 @@ const AI = () => {
         setLastUpdated(
           data.createdAt ? new Date(data.createdAt) : new Date()
         );
+        if (typeof onPredictionSuccess === "function") {
+          onPredictionSuccess(data);
+        }
       } else {
         setRisk(null);
         const isError =

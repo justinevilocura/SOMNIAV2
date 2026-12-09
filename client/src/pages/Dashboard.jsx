@@ -1296,11 +1296,17 @@ const StatisticsView = () => {
 
 /* ------------------------- INSOMNIA RISK HISTORY ------------------------- */
 
-const InsomniaRiskHistory = () => {
+const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
   const { backendUrl } = useContext(AppContext);
   const [history, setHistory] = useState([]);
+  const [weekFilter, setWeekFilter] = useState('thisWeek'); // 'thisWeek' | 'lastWeek'
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const toLocalDateKey = (date) => {
+    const d = new Date(date);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
 
   const fetchRiskHistory = async () => {
     try {
@@ -1322,15 +1328,22 @@ const InsomniaRiskHistory = () => {
         items = payload.data.history;
       }
 
-      // Group by day
+      // Sort chronologically (oldest → newest) so last element of each day is truly the latest
+      const sortedItems = [...items].sort(
+        (a, b) =>
+          new Date(a.createdAt || a.calculatedAt || 0).getTime() -
+          new Date(b.createdAt || b.calculatedAt || 0).getTime()
+      );
+
+      // Group by local day key
       const grouped = {};
-      items.forEach((item) => {
-        const createdAt = item.createdAt || item.timestamp || item.time;
+      sortedItems.forEach((item) => {
+        const createdAt = item.createdAt || item.calculatedAt || item.timestamp || item.time;
         const risk = item.risk;
 
         if (createdAt && typeof risk === 'number') {
           const d = new Date(createdAt);
-          const key = d.toISOString().slice(0, 10); // YYYY-MM-DD
+          const key = toLocalDateKey(d);
 
           if (!grouped[key]) {
             grouped[key] = {
@@ -1368,10 +1381,7 @@ const InsomniaRiskHistory = () => {
           };
         });
 
-      // Limit to last 14 days
-      const recent = perDay.slice(-14);
-
-      setHistory(recent);
+      setHistory(perDay);
     } catch (err) {
       console.error('[InsomniaRiskHistory] Error:', err);
       setError('Unable to load insomnia risk history.');
@@ -1382,7 +1392,35 @@ const InsomniaRiskHistory = () => {
 
   React.useEffect(() => {
     fetchRiskHistory();
-  }, [backendUrl]);
+  }, [backendUrl, refreshKey]);
+
+  const { filteredHistory, weekRangeLabel } = React.useMemo(() => {
+    const now = new Date();
+    const offset = weekFilter === 'lastWeek' ? 7 : 0;
+
+    const windowStart = new Date(now);
+    windowStart.setDate(now.getDate() - (6 + offset));
+    windowStart.setHours(0, 0, 0, 0);
+
+    const windowEnd = new Date(now);
+    windowEnd.setDate(now.getDate() - offset);
+    windowEnd.setHours(23, 59, 59, 999);
+
+    const startKey = toLocalDateKey(windowStart);
+    const endKey = toLocalDateKey(windowEnd);
+
+    const filtered = history.filter(
+      (day) => day.key >= startKey && day.key <= endKey
+    );
+
+    const fmt = (d) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+    return {
+      filteredHistory: filtered,
+      weekRangeLabel: `${fmt(windowStart)} – ${fmt(windowEnd)}`,
+    };
+  }, [history, weekFilter]);
 
   if (loading) {
     return (
@@ -1438,79 +1476,113 @@ const InsomniaRiskHistory = () => {
       animate={{ opacity: 1, y: 0 }}
       className="bg-gray-900/95 rounded-2xl p-6 border border-gray-800/50 backdrop-blur-xl space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <h3 className="text-sm sm:text-base text-white font-medium">
-          Insomnia Risk History (per day)
-        </h3>
-        <p className="text-[11px] sm:text-xs text-gray-500">
-          Showing last {history.length} days · Bar uses the latest risk per day
-        </p>
-      </div>
-
-      {/* Bar chart */}
-      <div className="overflow-x-auto">
-        <div className="min-w-full sm:min-w-[520px]">
-          <div className="flex items-end gap-3 h-32">
-            {history.map((day) => (
-              <div
-                key={day.key}
-                className="flex-1 flex flex-col items-center"
-              >
-                <div className="relative w-5 sm:w-6 h-full flex items-end justify-center">
-                  <div className="w-full rounded-full bg-purple-500/60 hover:bg-purple-400 transition-all duration-300"
-                    style={{
-                      height: `${day.lastPercent}%`,
-                      boxShadow:
-                        day.lastPercent > 0
-                          ? '0 0 8px rgba(168,85,247,0.6)'
-                          : 'none',
-                    }}
-                  />
-                </div>
-                <div className="mt-2 text-[10px] sm:text-xs text-gray-300">
-                  {day.dateLabel}
-                </div>
-                <div className="text-[10px] text-gray-400">
-                  {day.lastPercent}%
-                </div>
-              </div>
-            ))}
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h3 className="text-sm sm:text-base text-white font-medium">
+            Insomnia Risk History (per day)
+          </h3>
+          <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5">
+            {weekRangeLabel} · Showing {filteredHistory.length} day{filteredHistory.length !== 1 ? 's' : ''} · Bar uses the latest risk per day
+          </p>
+        </div>
+        <div className="inline-flex bg-gray-800/80 border border-gray-700/60 rounded-lg p-1 text-xs self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setWeekFilter('thisWeek')}
+            className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+              weekFilter === 'thisWeek'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            This Week
+          </button>
+          <button
+            type="button"
+            onClick={() => setWeekFilter('lastWeek')}
+            className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+              weekFilter === 'lastWeek'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            Last Week
+          </button>
         </div>
       </div>
 
-      {/* Details table */}
-      <div className="border-t border-gray-800/60 pt-3">
-        <table className="w-full text-[11px] sm:text-xs text-gray-300">
-          <thead>
-            <tr className="text-left text-gray-500">
-              <th className="py-1">Date</th>
-              <th className="py-1">Avg risk (0–1)</th>
-              <th className="py-1">Latest risk (0–1)</th>
-              <th className="py-1 text-right">% (latest)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history
-              .slice()
-              .reverse()
-              .map((day) => (
-                <tr key={day.key} className="border-t border-gray-800/40">
-                  <td className="py-1.5">{day.dateLabel}</td>
-                  <td className="py-1.5">
-                    {day.avgRisk.toFixed(3)}
-                  </td>
-                  <td className="py-1.5">
-                    {day.lastRisk.toFixed(3)}
-                  </td>
-                  <td className="py-1.5 text-right">
-                    {day.lastPercent}%
-                  </td>
+      {filteredHistory.length > 0 ? (
+        <>
+          {/* Bar chart */}
+          <div className="overflow-x-auto">
+            <div className="min-w-full sm:min-w-[520px]">
+              <div className="flex items-end gap-3 h-32">
+                {filteredHistory.map((day) => (
+                  <div
+                    key={day.key}
+                    className="flex-1 flex flex-col items-center"
+                  >
+                    <div className="relative w-5 sm:w-6 h-full flex items-end justify-center">
+                      <div className="w-full rounded-full bg-purple-500/60 hover:bg-purple-400 transition-all duration-300"
+                        style={{
+                          height: `${day.lastPercent}%`,
+                          boxShadow:
+                            day.lastPercent > 0
+                              ? '0 0 8px rgba(168,85,247,0.6)'
+                              : 'none',
+                        }}
+                      />
+                    </div>
+                    <div className="mt-2 text-[10px] sm:text-xs text-gray-300">
+                      {day.dateLabel}
+                    </div>
+                    <div className="text-[10px] text-gray-400">
+                      {day.lastPercent}%
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Details table */}
+          <div className="border-t border-gray-800/60 pt-3">
+            <table className="w-full text-[11px] sm:text-xs text-gray-300">
+              <thead>
+                <tr className="text-left text-gray-500">
+                  <th className="py-1">Date</th>
+                  <th className="py-1">Avg risk (0–1)</th>
+                  <th className="py-1">Latest risk (0–1)</th>
+                  <th className="py-1 text-right">% (latest)</th>
                 </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                {filteredHistory
+                  .slice()
+                  .reverse()
+                  .map((day) => (
+                    <tr key={day.key} className="border-t border-gray-800/40">
+                      <td className="py-1.5">{day.dateLabel}</td>
+                      <td className="py-1.5">
+                        {day.avgRisk.toFixed(3)}
+                      </td>
+                      <td className="py-1.5">
+                        {day.lastRisk.toFixed(3)}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        {day.lastPercent}%
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <div className="py-8 text-center text-sm text-gray-400">
+          No insomnia risk history recorded for {weekRangeLabel}.
+        </div>
+      )}
     </motion.div>
   );
 };
@@ -1640,12 +1712,14 @@ const HealthComponentsWrapper = () => {
 /* ------------------------- PREDICTION VIEW (AI + HISTORY) ------------------------- */
 
 const PredictionView = () => {
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+
   return (
     <div className="space-y-6">
       {/* Existing AI component that shows current risk with decimals + % */}
-      <Ai />
+      <Ai onPredictionSuccess={() => setHistoryRefreshKey((k) => k + 1)} />
       {/* New per-day insomnia risk history (bars + table) */}
-      <InsomniaRiskHistory />
+      <InsomniaRiskHistory refreshKey={historyRefreshKey} />
     </div>
   );
 };

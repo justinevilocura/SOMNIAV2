@@ -105,7 +105,7 @@ export async function getInsomniaRiskHistory(req, res) {
 
     const history = await InsomniaRisk.find({ user: userId })
       .sort({ createdAt: -1 })
-      .limit(30)
+      .limit(200)
       .lean();
 
     return res.status(200).json({
