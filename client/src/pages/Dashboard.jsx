@@ -220,29 +220,19 @@ const SleepHistoryView = () => {
     const averageDeepSleep =
       nightsCount > 0 ? totalDeepSleepMinutes / nightsCount / 60 : 0;
 
-    // 1) Bed efficiency = asleep / in bed (0–1)
-    const bedEfficiency =
-      totalTimeInBed > 0 ? totalSleepMinutes / totalTimeInBed : 0;
-
-    // 2) Duration factor = how close you are to 8h target (0–1)
-    const TARGET_HOURS = 8;
-    const durationFactor =
-      averageSleepTime >= TARGET_HOURS
-        ? 1
-        : averageSleepTime > 0
-        ? averageSleepTime / TARGET_HOURS
+    // Clinical Sleep Efficiency = Net Sleep Time / Total Time in Bed (%)
+    const sleepEfficiency =
+      totalTimeInBed > 0
+        ? Math.min(100, Math.round((totalSleepMinutes / totalTimeInBed) * 100))
         : 0;
-
-    // Final “sleep efficiency” = bed efficiency × duration factor
-    const sleepEfficiency = Math.round(bedEfficiency * durationFactor * 100);
 
     // Weekly pattern for last 7 calendar days
     const weeklyPattern = createWeeklyPattern(recentSessions);
 
     return {
-      averageSleepTime: Math.round(averageSleepTime * 10) / 10,
+      averageSleepTime,
       sleepEfficiency,
-      deepSleepHours: Math.round(averageDeepSleep * 10) / 10,
+      deepSleepHours: averageDeepSleep,
       recentSessions, // All recent sessions
       weeklyPattern,
     };
@@ -371,37 +361,53 @@ const SleepHistoryView = () => {
   };
 
   const calculateSleepQuality = (session) => {
-    const duration = calculateSessionDuration(session);
-    let quality = 50; // Base
+    const duration = calculateSessionDuration(session); // Net sleep hours
+    if (!duration || duration <= 0) return 0;
 
-    // Duration factor (7–9 hours optimal)
-    if (duration >= 7 && duration <= 9) {
-      quality += 30;
-    } else if (duration >= 6 && duration <= 10) {
-      quality += 15;
+    // 1. Duration Score (0 - 50 pts): 8.0h target, slight penalty > 10h
+    let durationScore = 0;
+    if (duration <= 10) {
+      durationScore = Math.min(50, Math.pow(Math.min(duration, 8.5) / 8.0, 1.25) * 50);
     } else {
-      quality -= 20;
+      durationScore = Math.max(30, 50 - (duration - 10) * 8);
     }
 
-    // Deep sleep factor (if stages available)
+    // 2. Sleep Efficiency Score (0 - 25 pts): Net sleep / Time in bed
+    const startMs = new Date(session.startTime).getTime();
+    const endMs = new Date(session.endTime).getTime();
+    const timeInBedHours =
+      !isNaN(startMs) && !isNaN(endMs) && endMs > startMs
+        ? (endMs - startMs) / (1000 * 60 * 60)
+        : duration;
+    const bedEfficiency = Math.min(1, duration / Math.max(0.1, timeInBedHours));
+    const efficiencyScore = Math.max(0, Math.min(25, ((bedEfficiency - 0.5) / 0.5) * 25));
+
+    // 3. Restorative Stages Score (0 - 25 pts): Deep (20% target) + REM (25% target)
+    let stageScore = 0;
     if (session.stages && session.stages.length > 0) {
-      const deepMs = session.stages
-        .filter((stage) => stage.stage === 5)
-        .reduce((sum, stage) => {
-          return (
-            sum +
-            (new Date(stage.endTime) - new Date(stage.startTime))
-          );
-        }, 0);
+      let deepMs = 0;
+      let remMs = 0;
+      session.stages.forEach((stage) => {
+        const s = new Date(stage.startTime).getTime();
+        const e = new Date(stage.endTime).getTime();
+        if (!isNaN(s) && !isNaN(e) && e > s) {
+          if (stage.stage === 5) deepMs += e - s;
+          else if (stage.stage === 6) remMs += e - s;
+        }
+      });
+      const netSleepMs = duration * 3600000;
+      const deepRatio = netSleepMs > 0 ? deepMs / netSleepMs : 0;
+      const remRatio = netSleepMs > 0 ? remMs / netSleepMs : 0;
 
-      const deepSleepRatio =
-        duration > 0 ? deepMs / (duration * 60 * 60 * 1000) : 0;
-
-      if (deepSleepRatio > 0.15) quality += 20;
-      else if (deepSleepRatio > 0.1) quality += 10;
+      const deepPts = Math.min(15, (deepRatio / 0.2) * 15);
+      const remPts = Math.min(10, (remRatio / 0.25) * 10);
+      stageScore = deepPts + remPts;
+    } else {
+      // Scale proportionally from duration + efficiency if watch didn't supply stage arrays
+      stageScore = ((durationScore / 50) * 0.6 + (efficiencyScore / 25) * 0.4) * 25;
     }
 
-    return Math.min(100, Math.max(0, quality));
+    return Math.min(100, Math.max(10, Math.round(durationScore + efficiencyScore + stageScore)));
   };
 
   const formatSleepTime = (hours) => {
@@ -422,8 +428,8 @@ const SleepHistoryView = () => {
     return () => clearInterval(interval);
   }, [backendUrl]);
 
-  // Compute filtered Weekly Pattern and Recent Sessions for the selected week
-  const { filteredPattern, filteredRecentSessions, weekRangeLabel } = React.useMemo(() => {
+  // Compute filtered Weekly Pattern for the selected week
+  const { filteredPattern, weekRangeLabel } = React.useMemo(() => {
     const sessions = sleepHistory.recentSessions || [];
     const pattern = createWeeklyPattern(sessions, weekFilter);
 
@@ -438,17 +444,11 @@ const SleepHistoryView = () => {
     windowEnd.setDate(now.getDate() - offset);
     windowEnd.setHours(23, 59, 59, 999);
 
-    const filteredSessions = sessions.filter((session) => {
-      const refDate = new Date(session.endTime || session.startTime);
-      return refDate >= windowStart && refDate <= windowEnd;
-    });
-
     const fmt = (d) =>
       d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
     return {
       filteredPattern: pattern,
-      filteredRecentSessions: filteredSessions,
       weekRangeLabel: `${fmt(windowStart)} – ${fmt(windowEnd)}`,
     };
   }, [sleepHistory.recentSessions, weekFilter]);
@@ -462,8 +462,8 @@ const SleepHistoryView = () => {
       >
         <div className="w-48 h-6 bg-gray-700/50 rounded mb-6"></div>
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {[1, 2, 3].map((i) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {[1, 2].map((i) => (
               <div key={i} className="bg-gray-800/50 p-4 rounded-xl">
                 <div className="w-24 h-4 bg-gray-700/50 rounded mb-2"></div>
                 <div className="w-16 h-6 bg-gray-700/50 rounded"></div>
@@ -486,7 +486,7 @@ const SleepHistoryView = () => {
 
       <div className="space-y-6">
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="bg-gray-800/50 p-4 rounded-xl">
             <div className="text-sm text-gray-400">Average Sleep Time</div>
             <div className="text-xl text-white mt-1">
@@ -500,19 +500,14 @@ const SleepHistoryView = () => {
               {sleepHistory.sleepEfficiency}%
             </div>
             <div className="text-xs text-gray-500 mt-1">
-              {sleepHistory.sleepEfficiency >= 85
+              {sleepHistory.sleepEfficiency >= 90
                 ? 'Excellent'
-                : sleepHistory.sleepEfficiency >= 75
+                : sleepHistory.sleepEfficiency >= 85
                 ? 'Good'
+                : sleepHistory.sleepEfficiency >= 75
+                ? 'Fair'
                 : 'Needs improvement'}
             </div>
-          </div>
-          <div className="bg-gray-800/50 p-4 rounded-xl">
-            <div className="text-sm text-gray-400">Deep Sleep</div>
-            <div className="text-xl text-white mt-1">
-              {formatSleepTime(sleepHistory.deepSleepHours)}
-            </div>
-            <div className="text-xs text-gray-500 mt-1">Per night average</div>
           </div>
         </div>
 
@@ -525,7 +520,7 @@ const SleepHistoryView = () => {
                 Hours slept per night (Recommended: 7–9 hrs) • {weekRangeLabel}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs">
+            <div className="flex flex-col items-start sm:items-end gap-2 text-xs">
               <div className="inline-flex bg-gray-900/80 border border-gray-700/60 rounded-lg p-1">
                 <button
                   type="button"
@@ -550,14 +545,16 @@ const SleepHistoryView = () => {
                   Last Week
                 </button>
               </div>
-              <span className="flex items-center gap-1.5 text-gray-300">
-                <span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />
-                Sleep Duration (hrs)
-              </span>
-              <span className="flex items-center gap-1.5 text-emerald-400">
-                <span className="w-4 border-t-2 border-dashed border-emerald-400 inline-block" />
-                8h Target Goal
-              </span>
+              <div className="flex items-center gap-4">
+                <span className="flex items-center gap-1.5 text-gray-300">
+                  <span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />
+                  Sleep Duration (hrs)
+                </span>
+                <span className="flex items-center gap-1.5 text-emerald-400">
+                  <span className="w-4 border-t-2 border-dashed border-emerald-400 inline-block" />
+                  8h Target Goal
+                </span>
+              </div>
             </div>
           </div>
 
@@ -641,87 +638,49 @@ const SleepHistoryView = () => {
         {/* Recent Sessions */}
         {sleepHistory.recentSessions.length > 0 && (
           <div className="bg-gray-800/50 rounded-xl p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-              <div>
-                <h3 className="text-lg text-white font-light">
-                  Recent Sleep Sessions
-                </h3>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  Showing {filteredRecentSessions.length} session{filteredRecentSessions.length !== 1 ? 's' : ''} ({weekRangeLabel})
-                </p>
-              </div>
-              <div className="inline-flex bg-gray-900/80 border border-gray-700/60 rounded-lg p-1 text-xs self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setWeekFilter('thisWeek')}
-                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-                    weekFilter === 'thisWeek'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
+            <h3 className="text-lg text-white font-light mb-4">
+              Recent Sleep Sessions
+            </h3>
+            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
+              {sleepHistory.recentSessions.map((session, index) => (
+                <div
+                  key={session.id || index}
+                  className="flex justify-between items-center py-2 border-b border-gray-700/30 last:border-b-0"
                 >
-                  This Week
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWeekFilter('lastWeek')}
-                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
-                    weekFilter === 'lastWeek'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Last Week
-                </button>
-              </div>
-            </div>
-
-            {filteredRecentSessions.length > 0 ? (
-              <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
-                {filteredRecentSessions.map((session, index) => (
-                  <div
-                    key={session.id || index}
-                    className="flex justify-between items-center py-2 border-b border-gray-700/30 last:border-b-0"
-                  >
-                    <div>
-                      <div className="text-sm text-white">
-                        {new Date(session.endTime || session.startTime).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          weekday: 'short',
-                        })}
-                      </div>
-                      <div className="text-xs text-gray-400">
-                        {new Date(session.startTime).toLocaleTimeString(
-                          'en-US',
-                          {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          }
-                        )}{' '}
-                        -{' '}
-                        {new Date(session.endTime).toLocaleTimeString('en-US', {
+                  <div>
+                    <div className="text-sm text-white">
+                      {new Date(session.endTime || session.startTime).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        weekday: 'short',
+                      })}
+                    </div>
+                    <div className="text-xs text-gray-400">
+                      {new Date(session.startTime).toLocaleTimeString(
+                        'en-US',
+                        {
                           hour: '2-digit',
                           minute: '2-digit',
-                        })}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm text-white">
-                        {formatSleepTime(calculateSessionDuration(session))}
-                      </div>
-                      <div className="text-xs text-gray-400">
-                        Quality: {calculateSleepQuality(session)}%
-                      </div>
+                        }
+                      )}{' '}
+                      -{' '}
+                      {new Date(session.endTime).toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-8 text-center text-sm text-gray-400">
-                No sleep sessions recorded for {weekRangeLabel}.
-              </div>
-            )}
+                  <div className="text-right">
+                    <div className="text-sm text-white">
+                      {formatSleepTime(calculateSessionDuration(session))}
+                    </div>
+                    <div className="text-xs text-gray-400">
+                      Quality: {calculateSleepQuality(session)}%
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
