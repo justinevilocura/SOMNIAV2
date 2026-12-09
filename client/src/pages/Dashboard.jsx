@@ -88,6 +88,7 @@ const AIModelStatus = () => (
 
 const SleepHistoryView = () => {
   const { backendUrl } = useContext(AppContext);
+  const [weekFilter, setWeekFilter] = useState('thisWeek'); // 'thisWeek' | 'lastWeek'
   const [sleepHistory, setSleepHistory] = useState({
     averageSleepTime: 0,
     sleepEfficiency: 0,
@@ -302,14 +303,15 @@ const SleepHistoryView = () => {
     return 0;
   };
 
-  // Weekly pattern: Rolling 7 days (6 days ago -> today) matching mobile app
-  const createWeeklyPattern = (sessions) => {
+  // Weekly pattern: Rolling 7 days ('thisWeek' = 6..0 days ago, 'lastWeek' = 13..7 days ago)
+  const createWeeklyPattern = (sessions, filter = 'thisWeek') => {
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const now = new Date();
     const pattern = [];
+    const offset = filter === 'lastWeek' ? 7 : 0;
 
-    // Loop through last 7 days: 6 days ago up to today (i = 6 down to 0)
-    for (let i = 6; i >= 0; i--) {
+    // Loop through 7 days in the selected week window
+    for (let i = 6 + offset; i >= 0 + offset; i--) {
       const date = new Date(now);
       date.setDate(now.getDate() - i);
       const dayName = dayNames[date.getDay()];
@@ -420,6 +422,37 @@ const SleepHistoryView = () => {
     return () => clearInterval(interval);
   }, [backendUrl]);
 
+  // Compute filtered Weekly Pattern and Recent Sessions for the selected week
+  const { filteredPattern, filteredRecentSessions, weekRangeLabel } = React.useMemo(() => {
+    const sessions = sleepHistory.recentSessions || [];
+    const pattern = createWeeklyPattern(sessions, weekFilter);
+
+    const now = new Date();
+    const offset = weekFilter === 'lastWeek' ? 7 : 0;
+
+    const windowStart = new Date(now);
+    windowStart.setDate(now.getDate() - (6 + offset));
+    windowStart.setHours(0, 0, 0, 0);
+
+    const windowEnd = new Date(now);
+    windowEnd.setDate(now.getDate() - offset);
+    windowEnd.setHours(23, 59, 59, 999);
+
+    const filteredSessions = sessions.filter((session) => {
+      const refDate = new Date(session.endTime || session.startTime);
+      return refDate >= windowStart && refDate <= windowEnd;
+    });
+
+    const fmt = (d) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+    return {
+      filteredPattern: pattern,
+      filteredRecentSessions: filteredSessions,
+      weekRangeLabel: `${fmt(windowStart)} – ${fmt(windowEnd)}`,
+    };
+  }, [sleepHistory.recentSessions, weekFilter]);
+
   if (loading) {
     return (
       <motion.div
@@ -485,12 +518,38 @@ const SleepHistoryView = () => {
 
         {/* Weekly Pattern Visualization (Sun–Sat bars) */}
         <div className="bg-gray-800/50 border border-gray-700/60 rounded-2xl p-5 sm:p-6 shadow-lg">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
             <div>
               <h3 className="text-lg text-white font-medium">Weekly Sleep Pattern</h3>
-              <p className="text-xs text-gray-400 mt-0.5">Hours slept per night (Recommended: 7–9 hrs)</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Hours slept per night (Recommended: 7–9 hrs) • {weekRangeLabel}
+              </p>
             </div>
-            <div className="flex items-center gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <div className="inline-flex bg-gray-900/80 border border-gray-700/60 rounded-lg p-1">
+                <button
+                  type="button"
+                  onClick={() => setWeekFilter('thisWeek')}
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    weekFilter === 'thisWeek'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  This Week
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeekFilter('lastWeek')}
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    weekFilter === 'lastWeek'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  Last Week
+                </button>
+              </div>
               <span className="flex items-center gap-1.5 text-gray-300">
                 <span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />
                 Sleep Duration (hrs)
@@ -502,11 +561,11 @@ const SleepHistoryView = () => {
             </div>
           </div>
 
-          {sleepHistory.weeklyPattern && sleepHistory.weeklyPattern.length > 0 ? (
+          {filteredPattern && filteredPattern.length > 0 ? (
             <div className="w-full h-64 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
-                  data={sleepHistory.weeklyPattern.map((d) => ({
+                  data={filteredPattern.map((d) => ({
                     day: d.day,
                     date: d.date,
                     hours: d.duration ? Math.round(d.duration * 10) / 10 : 0,
@@ -582,49 +641,87 @@ const SleepHistoryView = () => {
         {/* Recent Sessions */}
         {sleepHistory.recentSessions.length > 0 && (
           <div className="bg-gray-800/50 rounded-xl p-6">
-            <h3 className="text-lg text-white font-light mb-4">
-              Recent Sleep Sessions
-            </h3>
-            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
-              {sleepHistory.recentSessions.map((session, index) => (
-                <div
-                  key={session.id || index}
-                  className="flex justify-between items-center py-2 border-b border-gray-700/30 last:border-b-0"
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-lg text-white font-light">
+                  Recent Sleep Sessions
+                </h3>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Showing {filteredRecentSessions.length} session{filteredRecentSessions.length !== 1 ? 's' : ''} ({weekRangeLabel})
+                </p>
+              </div>
+              <div className="inline-flex bg-gray-900/80 border border-gray-700/60 rounded-lg p-1 text-xs self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setWeekFilter('thisWeek')}
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    weekFilter === 'thisWeek'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
                 >
-                  <div>
-                    <div className="text-sm text-white">
-                      {new Date(session.startTime).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        weekday: 'short',
-                      })}
-                    </div>
-                    <div className="text-xs text-gray-400">
-                      {new Date(session.startTime).toLocaleTimeString(
-                        'en-US',
-                        {
+                  This Week
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeekFilter('lastWeek')}
+                  className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    weekFilter === 'lastWeek'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  Last Week
+                </button>
+              </div>
+            </div>
+
+            {filteredRecentSessions.length > 0 ? (
+              <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2">
+                {filteredRecentSessions.map((session, index) => (
+                  <div
+                    key={session.id || index}
+                    className="flex justify-between items-center py-2 border-b border-gray-700/30 last:border-b-0"
+                  >
+                    <div>
+                      <div className="text-sm text-white">
+                        {new Date(session.endTime || session.startTime).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          weekday: 'short',
+                        })}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {new Date(session.startTime).toLocaleTimeString(
+                          'en-US',
+                          {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }
+                        )}{' '}
+                        -{' '}
+                        {new Date(session.endTime).toLocaleTimeString('en-US', {
                           hour: '2-digit',
                           minute: '2-digit',
-                        }
-                      )}{' '}
-                      -{' '}
-                      {new Date(session.endTime).toLocaleTimeString('en-US', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                        })}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm text-white">
+                        {formatSleepTime(calculateSessionDuration(session))}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        Quality: {calculateSleepQuality(session)}%
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-sm text-white">
-                      {formatSleepTime(calculateSessionDuration(session))}
-                    </div>
-                    <div className="text-xs text-gray-400">
-                      Quality: {calculateSleepQuality(session)}%
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-sm text-gray-400">
+                No sleep sessions recorded for {weekRangeLabel}.
+              </div>
+            )}
           </div>
         )}
       </div>
