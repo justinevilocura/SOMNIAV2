@@ -833,7 +833,7 @@ export default function Home() {
                 activeOpacity={0.8}
               >
                 <Ionicons name="add" size={20} color="#c084fc" style={{ marginRight: 4 }} />
-                <Text style={dashStyles.logSleepButtonText}>Log Sleep</Text>
+                <Text style={dashStyles.logSleepButtonText}>Sleep Log</Text>
               </TouchableOpacity>
             </View>
 
@@ -1062,7 +1062,7 @@ export default function Home() {
                     selectedTab === 'diary' && { color: '#43e97b', fontWeight: 'bold' },
                   ]}
                 >
-                  Sleep Diary
+                  Diary
                 </Text>
               </TouchableOpacity>
 
@@ -1092,7 +1092,7 @@ export default function Home() {
                     selectedTab === 'recommendations' && { color: '#ffd166', fontWeight: 'bold' },
                   ]}
                 >
-                  Sleep Tips
+                  Tips
                 </Text>
               </TouchableOpacity>
             </ScrollView>

@@ -1117,7 +1117,7 @@ export default function OverviewScreen() {
                 }}
               >
                 <Ionicons name="book-outline" size={22} color="#43e97b" />
-                <Text style={homeStyles.drawerNavText}>Sleep Diary</Text>
+                <Text style={homeStyles.drawerNavText}>Diary</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1128,7 +1128,7 @@ export default function OverviewScreen() {
                 }}
               >
                 <Ionicons name="bulb-outline" size={22} color="#ffd166" />
-                <Text style={homeStyles.drawerNavText}>Sleep Tips</Text>
+                <Text style={homeStyles.drawerNavText}>Tips</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>

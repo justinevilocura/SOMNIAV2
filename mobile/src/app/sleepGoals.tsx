@@ -464,7 +464,7 @@ export default function SleepGoals() {
                 }}
               >
                 <Ionicons name="book-outline" size={22} color="#43e97b" />
-                <Text style={styles.drawerNavText}>Sleep Diary</Text>
+                <Text style={styles.drawerNavText}>Diary</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -475,7 +475,7 @@ export default function SleepGoals() {
                 }}
               >
                 <Ionicons name="bulb-outline" size={22} color="#ffd166" />
-                <Text style={styles.drawerNavText}>Sleep Tips</Text>
+                <Text style={styles.drawerNavText}>Tips</Text>
               </TouchableOpacity>
             </ScrollView>
 

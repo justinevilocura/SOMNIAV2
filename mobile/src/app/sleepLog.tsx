@@ -736,7 +736,7 @@ export default function SleepLog() {
       >
         {/* Page Header: "Log Sleep" to the far left + Calendar Button with date on the right */}
         <View style={logStyles.pageHeader}>
-          <Text style={logStyles.pageTitle}>Log Sleep</Text>
+          <Text style={logStyles.pageTitle}>Sleep Log</Text>
           <TouchableOpacity
             onPress={() => setShowDatePicker(true)}
             style={logStyles.calBtnPill}
@@ -1154,7 +1154,7 @@ export default function SleepLog() {
                 }}
               >
                 <Ionicons name="book-outline" size={22} color="#43e97b" />
-                <Text style={homeStyles.drawerNavText}>Sleep Diary</Text>
+                <Text style={homeStyles.drawerNavText}>Diary</Text>
               </TouchableOpacity>
 
               {/* 6. Sleep Tips */}
@@ -1166,7 +1166,7 @@ export default function SleepLog() {
                 }}
               >
                 <Ionicons name="bulb-outline" size={22} color="#ffd166" />
-                <Text style={homeStyles.drawerNavText}>Sleep Tips</Text>
+                <Text style={homeStyles.drawerNavText}>Tips</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
