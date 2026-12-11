@@ -50,6 +50,24 @@ export const sendBrevoEmail = async ({ to, subject, textContent, htmlContent }) 
     }
 };
 
+// Age-based recommended sleep duration baseline (AASM / CDC guidelines)
+function getRecommendedSleepHours(birthdate) {
+    if (!birthdate) return 8;
+    const birth = new Date(birthdate);
+    if (isNaN(birth.getTime())) return 8;
+    const now = new Date();
+    const ageMonths = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+    if (ageMonths <= 3) return 15.5;  // 0-3 months: 14-17h
+    if (ageMonths <= 12) return 14;   // 4-12 months: 12-16h
+    const ageYears = ageMonths / 12;
+    if (ageYears < 3) return 12.5;    // 1-2 years: 11-14h
+    if (ageYears < 6) return 11.5;    // 3-5 years: 10-13h
+    if (ageYears < 13) return 10.5;   // 6-12 years: 9-12h
+    if (ageYears < 18) return 9;      // 13-17 years: 8-10h
+    if (ageYears < 65) return 8;      // 18-64 years: 7-9h
+    return 7.5;                       // 65+ years: 7-8h
+}
+
 export const register = async (req, res) => {
     const { name, email, password, birthdate, gender  } = req.body;
 
@@ -122,12 +140,14 @@ export const register = async (req, res) => {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
+        const sleepGoalDuration = getRecommendedSleepHours(birthdate);
         const user = new userModel({
             name,
             email,
             password: hashedPassword,
             birthdate: new Date(birthdate),
-            gender
+            gender,
+            sleepGoalDuration,
         });
         await user.save();
 

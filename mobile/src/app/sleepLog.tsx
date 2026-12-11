@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Toast from 'react-native-toast-message';
@@ -65,12 +65,43 @@ export default function SleepLog() {
   // Workload / Stress State
   const [stressLevel, setStressLevel] = useState<StressLevel>('Moderate');
 
+  // Additional Sleep Questions State
+  const [difficultyFallingAsleep, setDifficultyFallingAsleep] = useState<'Yes' | 'No' | null>(null);
+  const [wakeUpCount, setWakeUpCount] = useState<'0' | '1' | '2' | '3' | '4+' | null>(null);
+  const [difficultyFallingAsleepAgain, setDifficultyFallingAsleepAgain] = useState<'Yes' | 'No' | null>(null);
+  const [timeToFallAsleepAgain, setTimeToFallAsleepAgain] = useState<
+    'Less than 15 minutes' | '15–30 minutes' | '31–60 minutes' | 'More than 60 minutes' | null
+  >(null);
+
   // Notes State
   const [notes, setNotes] = useState('');
 
   // Recent Manual Logs State
   const [recentLogs, setRecentLogs] = useState<any[]>([]);
   const [isLogsExpanded, setIsLogsExpanded] = useState(true);
+  const [isWeeklyAssessmentDue, setIsWeeklyAssessmentDue] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      const checkWeeklyAssessment = async () => {
+        try {
+          const lastDateStr = await AsyncStorage.getItem('lastWeeklyAssessmentDate');
+          if (lastDateStr) {
+            const now = new Date();
+            const sunday = new Date(now);
+            sunday.setDate(now.getDate() - now.getDay());
+            sunday.setHours(0, 0, 0, 0);
+            setIsWeeklyAssessmentDue(new Date(lastDateStr).getTime() < sunday.getTime());
+          } else {
+            setIsWeeklyAssessmentDue(true);
+          }
+        } catch {
+          setIsWeeklyAssessmentDue(true);
+        }
+      };
+      checkWeeklyAssessment();
+    }, [])
+  );
 
   useEffect(() => {
     loadUserData();
@@ -600,6 +631,10 @@ export default function SleepLog() {
         durationFormatted: totalSleep.formatted,
         sleepQuality,
         stressLevel,
+        difficultyFallingAsleep,
+        wakeUpCount,
+        difficultyFallingAsleepAgain,
+        timeToFallAsleepAgain,
         tag: notes.trim().split(/\s+/)[0] || '',
         notes,
         createdAt: new Date().toISOString(),
@@ -840,6 +875,176 @@ export default function SleepLog() {
           </View>
         </View>
 
+        {/* Additional Sleep Questions Card */}
+        <View style={logStyles.sectionCard}>
+          <Text style={logStyles.sectionLabel}>Additional Sleep Questions</Text>
+
+          {/* Question 1 */}
+          <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600', marginTop: 6, marginBottom: 8 }}>
+            1. Did you have difficulty falling asleep last night?
+          </Text>
+          <View style={logStyles.stressPillsContainer}>
+            {(['Yes', 'No'] as const).map((opt) => {
+              const isSelected = difficultyFallingAsleep === opt;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  style={[
+                    logStyles.stressPill,
+                    isSelected && {
+                      backgroundColor: 'rgba(168, 85, 247, 0.2)',
+                      borderColor: '#a855f7',
+                    },
+                  ]}
+                  onPress={() => setDifficultyFallingAsleep(opt)}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      logStyles.stressPillText,
+                      isSelected && { color: '#c084fc', fontWeight: '700' },
+                    ]}
+                  >
+                    {opt}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Question 2 */}
+          <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600', marginTop: 14, marginBottom: 8 }}>
+            2. How many times did you wake up during the night?
+          </Text>
+          <View style={logStyles.stressPillsContainer}>
+            {(['0', '1', '2', '3', '4+'] as const).map((opt) => {
+              const isSelected = wakeUpCount === opt;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  style={[
+                    logStyles.stressPill,
+                    isSelected && {
+                      backgroundColor: 'rgba(168, 85, 247, 0.2)',
+                      borderColor: '#a855f7',
+                    },
+                  ]}
+                  onPress={() => {
+                    setWakeUpCount(opt);
+                    if (opt === '0') {
+                      setDifficultyFallingAsleepAgain(null);
+                      setTimeToFallAsleepAgain(null);
+                    }
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      logStyles.stressPillText,
+                      isSelected && { color: '#c084fc', fontWeight: '700' },
+                    ]}
+                  >
+                    {opt}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Question 3 (Shown only if #2 is 1 or more) */}
+          {wakeUpCount !== null && wakeUpCount !== '0' && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600', marginBottom: 2 }}>
+                3. If you woke up, did you have difficulty falling asleep again?
+              </Text>
+              <Text style={{ color: '#8a99ad', fontSize: 11, marginBottom: 8 }}>
+                Shown only if you woke up at least once.
+              </Text>
+              <View style={logStyles.stressPillsContainer}>
+                {(['Yes', 'No'] as const).map((opt) => {
+                  const isSelected = difficultyFallingAsleepAgain === opt;
+                  return (
+                    <TouchableOpacity
+                      key={opt}
+                      style={[
+                        logStyles.stressPill,
+                        isSelected && {
+                          backgroundColor: 'rgba(168, 85, 247, 0.2)',
+                          borderColor: '#a855f7',
+                        },
+                      ]}
+                      onPress={() => {
+                        setDifficultyFallingAsleepAgain(opt);
+                        if (opt === 'No') {
+                          setTimeToFallAsleepAgain(null);
+                        }
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          logStyles.stressPillText,
+                          isSelected && { color: '#c084fc', fontWeight: '700' },
+                        ]}
+                      >
+                        {opt}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {/* Question 4 (Shown only if #3 is Yes) */}
+          {wakeUpCount !== null && wakeUpCount !== '0' && difficultyFallingAsleepAgain === 'Yes' && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600', marginBottom: 2 }}>
+                4. Approximately how long did it take you to fall asleep again?
+              </Text>
+              <Text style={{ color: '#8a99ad', fontSize: 11, marginBottom: 8 }}>
+                Shown only if you answered Yes to Question 3.
+              </Text>
+              <View style={{ gap: 8 }}>
+                {(
+                  [
+                    'Less than 15 minutes',
+                    '15–30 minutes',
+                    '31–60 minutes',
+                    'More than 60 minutes',
+                  ] as const
+                ).map((opt) => {
+                  const isSelected = timeToFallAsleepAgain === opt;
+                  return (
+                    <TouchableOpacity
+                      key={opt}
+                      style={[
+                        logStyles.stressPill,
+                        { flex: 0, alignItems: 'flex-start', paddingHorizontal: 14, paddingVertical: 11 },
+                        isSelected && {
+                          backgroundColor: 'rgba(168, 85, 247, 0.2)',
+                          borderColor: '#a855f7',
+                        },
+                      ]}
+                      onPress={() => setTimeToFallAsleepAgain(opt)}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          logStyles.stressPillText,
+                          isSelected && { color: '#c084fc', fontWeight: '700' },
+                        ]}
+                      >
+                        {opt}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+        </View>
+
         {/* 3. Workload / Stress Card */}
         <View style={logStyles.sectionCard}>
           <View style={logStyles.stressHeaderRow}>
@@ -921,6 +1126,123 @@ export default function SleepLog() {
         >
           <Text style={logStyles.saveButtonText}>Save Log</Text>
         </TouchableOpacity>
+
+        {/* Weekly Sleep Assessment Card */}
+        {(() => {
+          const now = new Date();
+          const isSunday = now.getDay() === 0;
+          const nextSunday = new Date(now);
+          nextSunday.setDate(now.getDate() + (isSunday ? 0 : 7 - now.getDay()));
+          const nextSundayStr = nextSunday.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+          });
+
+          const sundayStart = new Date(now);
+          sundayStart.setDate(now.getDate() - now.getDay());
+          const saturdayEnd = new Date(sundayStart);
+          saturdayEnd.setDate(sundayStart.getDate() + 6);
+          const fmt = (d: Date) =>
+            d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          const weekRangeStr = `${fmt(sundayStart)} – ${fmt(saturdayEnd)}`;
+
+          const canTakeNow = isSunday && isWeeklyAssessmentDue;
+          const badgeText = !isWeeklyAssessmentDue
+            ? 'Completed'
+            : isSunday
+            ? 'Due today'
+            : `Next: Sun, ${nextSundayStr}`;
+          const badgeBg = !isWeeklyAssessmentDue
+            ? 'rgba(34, 197, 94, 0.18)'
+            : isSunday
+            ? 'rgba(245, 158, 11, 0.18)'
+            : 'rgba(148, 163, 184, 0.16)';
+          const badgeColor = !isWeeklyAssessmentDue
+            ? '#4ade80'
+            : isSunday
+            ? '#fbbf24'
+            : '#94a3b8';
+
+          return (
+            <View
+              style={[
+                logStyles.sectionCard,
+                {
+                  borderColor: 'rgba(139, 92, 246, 0.35)',
+                  borderWidth: 1,
+                  marginTop: 4,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 8,
+                }}
+              >
+                <Text style={[logStyles.sectionLabel, { marginBottom: 0 }]}>
+                  Weekly Sleep Assessment
+                </Text>
+                <View
+                  style={{
+                    backgroundColor: badgeBg,
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: badgeColor,
+                      fontSize: 11,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {badgeText}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={{ color: '#94a3b8', fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
+                Every Sunday. Look back over {weekRangeStr} and tell us how often sleep was
+                difficult. 6 quick questions.
+              </Text>
+
+              <TouchableOpacity
+                style={{
+                  borderWidth: 1,
+                  borderColor: canTakeNow ? '#8b5cf6' : 'rgba(148, 163, 184, 0.3)',
+                  backgroundColor: canTakeNow
+                    ? 'rgba(139, 92, 246, 0.12)'
+                    : 'rgba(148, 163, 184, 0.08)',
+                  borderRadius: 999,
+                  paddingVertical: 12,
+                  alignItems: 'center',
+                  opacity: canTakeNow ? 1 : 0.6,
+                }}
+                disabled={!canTakeNow}
+                onPress={() => router.push('/weeklyAssessment' as any)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={{
+                    color: canTakeNow ? '#c4b5fd' : '#94a3b8',
+                    fontSize: 14,
+                    fontWeight: '700',
+                  }}
+                >
+                  {!isWeeklyAssessmentDue
+                    ? 'Completed for this week'
+                    : isSunday
+                    ? 'Start Weekly Assessment'
+                    : `Available on Sun, ${nextSundayStr}`}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          );
+        })()}
 
         {/* 7. Recent Manual Logs Section */}
         <View style={logStyles.recentLogsCard}>

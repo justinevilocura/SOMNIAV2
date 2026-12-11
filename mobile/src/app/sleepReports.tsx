@@ -2,12 +2,43 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Activ
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import LinearGradient from 'react-native-linear-gradient';
-import { BarChart, LineChart } from 'react-native-chart-kit';
+import { BarChart, PieChart } from 'react-native-chart-kit';
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNotificationBadge } from '../hooks/useSleepRisk';
 
 const screenWidth = Dimensions.get('window').width;
+
+function getAgeBasedSleepTarget(age?: number | null, birthdate?: string | null, fallbackGoal?: number) {
+  let ageYears: number | null = null;
+  let ageMonths: number | null = null;
+
+  if (typeof age === 'number' && age > 0) {
+    ageYears = age;
+    ageMonths = age * 12;
+  } else if (birthdate) {
+    const birth = new Date(birthdate);
+    if (!isNaN(birth.getTime())) {
+      const now = new Date();
+      ageMonths = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+      ageYears = ageMonths / 12;
+    }
+  }
+
+  if (ageMonths !== null && ageYears !== null) {
+    if (ageMonths <= 3) return { targetHours: 15.5, rangeLabel: '14–17 hrs' };
+    if (ageMonths <= 12) return { targetHours: 14, rangeLabel: '12–16 hrs' };
+    if (ageYears < 3) return { targetHours: 12.5, rangeLabel: '11–14 hrs' };
+    if (ageYears < 6) return { targetHours: 11.5, rangeLabel: '10–13 hrs' };
+    if (ageYears < 13) return { targetHours: 10.5, rangeLabel: '9–12 hrs' };
+    if (ageYears < 18) return { targetHours: 9, rangeLabel: '8–10 hrs' };
+    if (ageYears < 65) return { targetHours: 8, rangeLabel: '7–9 hrs' };
+    return { targetHours: 7.5, rangeLabel: '7–8 hrs' };
+  }
+
+  const goal = fallbackGoal && fallbackGoal > 0 ? fallbackGoal : 8;
+  return { targetHours: goal, rangeLabel: '7–9 hrs' };
+}
 
 export default function SleepReports() {
   const router = useRouter();
@@ -34,6 +65,9 @@ export default function SleepReports() {
   const [latestSleepDuration, setLatestSleepDuration] = useState('0h 0m');
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0); // 0 = this week, 1 = last week
+  const [targetSleepHours, setTargetSleepHours] = useState<number>(8);
+  const [recommendedRange, setRecommendedRange] = useState<string>('7–9 hrs');
+  const [stressCounts, setStressCounts] = useState({ low: 0, moderate: 0, high: 0 });
 
   useEffect(() => {
     fetchSleepData();
@@ -66,6 +100,13 @@ export default function SleepReports() {
             email: (isCustomized === 'true' && prev.email) ? prev.email : (userJson.userData.email || prev.email),
             avatar: userJson.userData.avatar || prev.avatar,
           }));
+          const { targetHours, rangeLabel } = getAgeBasedSleepTarget(
+            userJson.userData.age,
+            userJson.userData.birthdate,
+            userJson.userData.sleepGoalDuration
+          );
+          setTargetSleepHours(targetHours);
+          setRecommendedRange(rangeLabel);
         }
       }
     } catch (e) {
@@ -355,9 +396,9 @@ export default function SleepReports() {
         dayHours = Math.round(Math.min(dayHours, 24) * 100) / 100;
         weeklyData.push(dayHours);
 
-        // Calculate accurate clinical Recovery and Burnout for this day
+        // Calculate accurate clinical Recovery, Burnout, and Stress Level for this day
         if (dayHours > 0 && dayHours < 16) {
-          const baseRec = (dayHours / 8.0) * 85;
+          const baseRec = (dayHours / targetSleepHours) * 85;
           const dayTotalStage = dayDeepMs + dayRemMs + dayLightMs + dayAwakeMs;
           let stageBonus = 0;
           if (dayTotalStage > 0) {
@@ -365,7 +406,7 @@ export default function SleepReports() {
             if (dayRemMs / dayTotalStage >= 0.20) stageBonus += 5;
           }
           const dayRec = Math.min(98, Math.max(15, Math.round(baseRec + stageBonus)));
-          const sleepDebt = Math.max(0, 8.0 - dayHours);
+          const sleepDebt = Math.max(0, targetSleepHours - dayHours);
           const dayBurn = Math.max(10, Math.min(85, Math.round(100 - dayRec * 0.82 + sleepDebt * 3.5)));
           weeklyRecTrend.push(dayRec);
           weeklyBurnTrend.push(dayBurn);
@@ -615,6 +656,19 @@ export default function SleepReports() {
       setRecoveryTrend(weeklyRecTrend);
       setBurnoutTrend(weeklyBurnTrend);
 
+      // Compute weekly Stress Level distribution from sleep logs / sleep duration
+      let lowStress = 0;
+      let modStress = 0;
+      let highStress = 0;
+      weeklyData.forEach((h) => {
+        if (h > 0 && h < 16) {
+          if (h >= targetSleepHours * 0.9) lowStress += 1;
+          else if (h >= targetSleepHours * 0.72) modStress += 1;
+          else highStress += 1;
+        }
+      });
+      setStressCounts({ low: lowStress, moderate: modStress, high: highStress });
+
       // ── Priority-Based AI Insight Rule Engine ──
       // Derive metrics from real weekly data
       const formatDayHours = (h: number): string => {
@@ -825,27 +879,60 @@ export default function SleepReports() {
         </View>
 
         <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Ionicons name="bar-chart" size={24} color="#a259ff" />
-            <Text style={styles.cardTitle}>Weekly Summary</Text>
+          <View style={[styles.cardHeader, { alignItems: 'flex-start' }]}>
+            <Ionicons name="bar-chart" size={24} color="#a259ff" style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={[styles.cardTitle, { marginLeft: 0 }]}>7-Day Sleep Summary</Text>
+              <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                Recommended: {recommendedRange} ({targetSleepHours}h Target)
+              </Text>
+            </View>
           </View>
           {isLoading ? (
             <ActivityIndicator size="large" color="#a259ff" style={{ marginVertical: 40 }} />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <BarChart
-                data={chartData}
-                width={Math.max(screenWidth - 50, 440)}
-                height={225}
-                yAxisSuffix="h"
-                yAxisLabel=""
-                chartConfig={chartConfig}
-                style={styles.chartStyle}
-                showValuesOnTopOfBars={true}
-                fromZero={true}
-                withCustomBarColorFromData={true}
-                flatColor={true}
-              />
+              <View style={{ position: 'relative' }}>
+                {/* Dashed Age-Based Sleep Target Goal Line (rendered behind bars) */}
+                {(() => {
+                  const maxVal = Math.max(
+                    ...(chartData.datasets?.[0]?.data || [0]),
+                    targetSleepHours,
+                    1
+                  );
+                  const plotTop = 16;
+                  const plotHeight = 169;
+                  const ratio = Math.min(1, Math.max(0, targetSleepHours / maxVal));
+                  const topPos = plotTop + plotHeight * (1 - ratio);
+                  return (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        left: 52,
+                        right: 14,
+                        top: topPos,
+                        borderTopWidth: 1.5,
+                        borderColor: 'rgba(16, 185, 129, 0.45)',
+                        borderStyle: 'dashed',
+                      }}
+                    />
+                  );
+                })()}
+                <BarChart
+                  data={chartData}
+                  width={Math.max(screenWidth - 50, 440)}
+                  height={225}
+                  yAxisSuffix="h"
+                  yAxisLabel=""
+                  chartConfig={chartConfig}
+                  style={styles.chartStyle}
+                  showValuesOnTopOfBars={true}
+                  fromZero={true}
+                  withCustomBarColorFromData={true}
+                  flatColor={true}
+                />
+              </View>
             </ScrollView>
           )}
 
@@ -858,6 +945,9 @@ export default function SleepReports() {
             <View style={styles.barLegendItem}>
               <View style={[styles.barLegendBox, { backgroundColor: 'rgba(74, 222, 128, 0.65)', borderColor: '#16a34a' }]} />
               <Text style={styles.barLegendText}>Recent Sleep</Text>
+            </View>
+            <View style={styles.barLegendItem}>
+              <Text style={[styles.barLegendText, { color: '#10b981', fontWeight: '600' }]}>{targetSleepHours}h Target Goal</Text>
             </View>
           </View>
         </View>
@@ -876,79 +966,56 @@ export default function SleepReports() {
           </View>
         </View>
 
-        {/* 1. Recovery vs. Burnout Card */}
+        {/* 1. Stress Level Card */}
         <View style={styles.card}>
           <View style={styles.cardHeaderWithInfo}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="pulse" size={24} color="#22c55e" />
-              <Text style={styles.cardTitle}>Recovery vs. Burnout</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => setIsInfoModalOpen(true)}
-              style={styles.infoIconButton}
-              activeOpacity={0.7}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Ionicons name="help-circle-outline" size={22} color="#8a99ad" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Chart Legend */}
-          <View style={styles.chartLegendRow}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: '#22c55e' }]} />
-              <Text style={styles.legendText}>Recovery</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
-              <Text style={styles.legendText}>Burnout</Text>
+              <Ionicons name="pie-chart" size={24} color="#a78bfa" />
+              <Text style={styles.cardTitle}>Stress Level</Text>
             </View>
           </View>
 
           {isLoading ? (
-            <ActivityIndicator size="large" color="#22c55e" style={{ marginVertical: 30 }} />
+            <ActivityIndicator size="large" color="#a78bfa" style={{ marginVertical: 30 }} />
+          ) : stressCounts.low + stressCounts.moderate + stressCounts.high === 0 ? (
+            <Text style={{ color: '#8a99ad', textAlign: 'center', marginVertical: 24, fontSize: 13 }}>
+              No sleep data available for this period.
+            </Text>
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <LineChart
-                data={{
-                  labels: chartData.labels,
-                  datasets: [
-                    {
-                      data: recoveryTrend,
-                      color: () => '#22c55e',
-                      strokeWidth: 2.5,
-                    },
-                    {
-                      data: burnoutTrend,
-                      color: () => '#f59e0b',
-                      strokeWidth: 2.5,
-                    },
-                  ],
-                }}
-                width={Math.max(screenWidth - 50, 440)}
-                height={190}
-                chartConfig={{
-                  backgroundColor: '#1a1a2e',
-                  backgroundGradientFrom: '#1a1a2e',
-                  backgroundGradientTo: '#1a1a2e',
-                  backgroundGradientFromOpacity: 0,
-                  backgroundGradientToOpacity: 0,
-                  decimalPlaces: 0,
-                  color: (opacity = 1) => `rgba(255, 255, 255, ${opacity * 0.4})`,
-                  labelColor: (opacity = 1) => `rgba(255, 255, 255, ${opacity * 0.8})`,
-                  propsForDots: {
-                    r: '4',
-                    strokeWidth: '1.5',
-                  },
-                  propsForBackgroundLines: {
-                    stroke: 'rgba(255, 255, 255, 0.06)',
-                  },
-                }}
-                bezier
-                style={styles.chartStyle}
-                fromZero={true}
-              />
-            </ScrollView>
+            <PieChart
+              data={[
+                {
+                  name: 'Low Stress',
+                  population: stressCounts.low,
+                  color: '#43e97b',
+                  legendFontColor: '#cbd5e1',
+                  legendFontSize: 12,
+                },
+                {
+                  name: 'Moderate',
+                  population: stressCounts.moderate,
+                  color: '#ffd166',
+                  legendFontColor: '#cbd5e1',
+                  legendFontSize: 12,
+                },
+                {
+                  name: 'High Stress',
+                  population: stressCounts.high,
+                  color: '#ff4d6d',
+                  legendFontColor: '#cbd5e1',
+                  legendFontSize: 12,
+                },
+              ]}
+              width={screenWidth - 64}
+              height={180}
+              chartConfig={{
+                color: (opacity = 1) => `rgba(255, 255, 255, ${opacity})`,
+              }}
+              accessor="population"
+              backgroundColor="transparent"
+              paddingLeft="10"
+              absolute
+            />
           )}
         </View>
 
