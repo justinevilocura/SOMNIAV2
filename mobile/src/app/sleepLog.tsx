@@ -79,6 +79,7 @@ export default function SleepLog() {
   // Recent Manual Logs State
   const [recentLogs, setRecentLogs] = useState<any[]>([]);
   const [isLogsExpanded, setIsLogsExpanded] = useState(true);
+  const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
   const [isWeeklyAssessmentDue, setIsWeeklyAssessmentDue] = useState(true);
 
   useFocusEffect(
@@ -621,6 +622,22 @@ export default function SleepLog() {
   };
 
   const handleSaveLog = async () => {
+    if (
+      difficultyFallingAsleep === null ||
+      wakeUpCount === null ||
+      (wakeUpCount !== '0' && difficultyFallingAsleepAgain === null) ||
+      (wakeUpCount !== '0' &&
+        difficultyFallingAsleepAgain === 'Yes' &&
+        timeToFallAsleepAgain === null)
+    ) {
+      Toast.show({
+        type: 'error',
+        text1: 'Incomplete Sleep Log',
+        text2: 'Please answer all required questions before saving.',
+      });
+      return;
+    }
+
     try {
       const logEntry = {
         id: Date.now().toString(),
@@ -657,6 +674,14 @@ export default function SleepLog() {
         if (token) {
           const backendUrl =
             process.env.EXPO_PUBLIC_API_URL || 'https://somniav2-production.up.railway.app';
+          await fetch(`${backendUrl}/api/sleep-log`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(logEntry),
+          });
           await fetch(`${backendUrl}/api/sleepSession/addSleepSession`, {
             method: 'POST',
             headers: {
@@ -842,7 +867,9 @@ export default function SleepLog() {
 
         {/* 2. Sleep Quality Card */}
         <View style={logStyles.sectionCard}>
-          <Text style={logStyles.sectionLabel}>Sleep Quality</Text>
+          <Text style={logStyles.sectionLabel}>
+            How would you rate your overall sleep quality last night?
+          </Text>
           <View style={logStyles.qualityRow}>
             {qualities.map((item) => {
               const isSelected = sleepQuality === item.label;
@@ -1047,24 +1074,9 @@ export default function SleepLog() {
 
         {/* 3. Workload / Stress Card */}
         <View style={logStyles.sectionCard}>
-          <View style={logStyles.stressHeaderRow}>
-            <Text style={logStyles.sectionLabel}>Workload / Stress</Text>
-            <Text
-              style={[
-                logStyles.stressValueBadge,
-                {
-                  color:
-                    stressLevel === 'High'
-                      ? '#f97316'
-                      : stressLevel === 'Moderate'
-                      ? '#f59e0b'
-                      : '#22c55e',
-                },
-              ]}
-            >
-              {stressLevel}
-            </Text>
-          </View>
+          <Text style={logStyles.sectionLabel}>
+            How would you rate your stress level during the previous day?
+          </Text>
           <View style={logStyles.stressPillsContainer}>
             {(['Low', 'Moderate', 'High'] as StressLevel[]).map((level) => {
               const isSelected = stressLevel === level;
@@ -1281,19 +1293,7 @@ export default function SleepLog() {
                     <TouchableOpacity
                       key={log.id || `log-${index}`}
                       style={logStyles.recentLogRow}
-                      onPress={() => {
-                        if (log.date) setSelectedDate(new Date(log.date));
-                        if (log.bedtime) setBedtime(new Date(log.bedtime));
-                        if (log.wakeTime) setWakeTime(new Date(log.wakeTime));
-                        if (log.sleepQuality) setSleepQuality(log.sleepQuality);
-                        if (log.stressLevel) setStressLevel(log.stressLevel);
-                        if (log.notes !== undefined) setNotes(log.notes);
-                        Toast.show({
-                          type: 'info',
-                          text1: 'Log Loaded',
-                          text2: `Editing sleep log for ${formatDateLabel(logDate)}.`,
-                        });
-                      }}
+                      onPress={() => setSelectedLogDetail(log)}
                       activeOpacity={0.7}
                     >
                       <View style={{ flex: 1, marginRight: 12 }}>
@@ -1312,6 +1312,9 @@ export default function SleepLog() {
                         <Text style={logStyles.logSubDetails}>
                           Quality: {log.sleepQuality || 'Good'} • Stress:{' '}
                           {log.stressLevel || 'Moderate'}
+                          {log.wakeUpCount !== null && log.wakeUpCount !== undefined
+                            ? ` • Wake-ups: ${log.wakeUpCount}`
+                            : ''}
                           {log.tag ? ` • ${log.tag}` : ''}
                         </Text>
                       </View>
@@ -1467,6 +1470,18 @@ export default function SleepLog() {
                 <Text style={homeStyles.drawerNavText}>Sleep Goals</Text>
               </TouchableOpacity>
 
+              {/* AI Analysis */}
+              <TouchableOpacity
+                style={homeStyles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/aiAnalysis' as any);
+                }}
+              >
+                <Ionicons name="analytics-outline" size={22} color="#60a5fa" />
+                <Text style={homeStyles.drawerNavText}>AI Analysis</Text>
+              </TouchableOpacity>
+
               {/* 6. Sleep Diary */}
               <TouchableOpacity
                 style={homeStyles.drawerNavItem}
@@ -1491,6 +1506,188 @@ export default function SleepLog() {
                 <Text style={homeStyles.drawerNavText}>Tips</Text>
               </TouchableOpacity>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      {/* Saved Sleep Log Details Modal */}
+      <Modal
+        visible={selectedLogDetail !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedLogDetail(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.65)',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: '#18182b',
+              borderRadius: 18,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: 'rgba(139, 92, 246, 0.35)',
+            }}
+          >
+            {selectedLogDetail && (
+              <>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 14,
+                  }}
+                >
+                  <Text style={{ color: '#fff', fontSize: 18, fontWeight: '800' }}>
+                    Saved Sleep Log
+                  </Text>
+                  <TouchableOpacity onPress={() => setSelectedLogDetail(null)}>
+                    <Ionicons name="close" size={22} color="#94a3b8" />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ gap: 10 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Date</Text>
+                    <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>
+                      {formatDateLabel(new Date(selectedLogDetail.date || selectedLogDetail.bedtime))}
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Sleep Duration</Text>
+                    <Text style={{ color: '#38bdf8', fontSize: 13, fontWeight: '700' }}>
+                      {selectedLogDetail.durationFormatted || '7h 00m'}
+                    </Text>
+                  </View>
+
+                  {selectedLogDetail.bedtime && selectedLogDetail.wakeTime && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ color: '#94a3b8', fontSize: 13 }}>Bedtime → Wake</Text>
+                      <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                        {formatClockTime(new Date(selectedLogDetail.bedtime))} →{' '}
+                        {formatClockTime(new Date(selectedLogDetail.wakeTime))}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Sleep Quality</Text>
+                    <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                      {selectedLogDetail.sleepQuality || 'Good'} {getQualityEmoji(selectedLogDetail.sleepQuality)}
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Previous Day Stress</Text>
+                    <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                      {selectedLogDetail.stressLevel || 'Moderate'}
+                    </Text>
+                  </View>
+
+                  <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 4 }} />
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Difficulty falling asleep</Text>
+                    <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                      {selectedLogDetail.difficultyFallingAsleep || 'Not answered'}
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Times woken up</Text>
+                    <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                      {selectedLogDetail.wakeUpCount ?? 'Not answered'}
+                    </Text>
+                  </View>
+
+                  {selectedLogDetail.wakeUpCount && selectedLogDetail.wakeUpCount !== '0' && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ color: '#94a3b8', fontSize: 13 }}>Difficulty falling asleep again</Text>
+                      <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                        {selectedLogDetail.difficultyFallingAsleepAgain || 'Not answered'}
+                      </Text>
+                    </View>
+                  )}
+
+                  {selectedLogDetail.difficultyFallingAsleepAgain === 'Yes' && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ color: '#94a3b8', fontSize: 13 }}>Time to fall asleep again</Text>
+                      <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                        {selectedLogDetail.timeToFallAsleepAgain || 'Not answered'}
+                      </Text>
+                    </View>
+                  )}
+
+                  {!!selectedLogDetail.notes && (
+                    <View style={{ marginTop: 4 }}>
+                      <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 4 }}>Notes</Text>
+                      <Text
+                        style={{
+                          color: '#e2e8f0',
+                          fontSize: 13,
+                          backgroundColor: '#111122',
+                          padding: 10,
+                          borderRadius: 10,
+                        }}
+                      >
+                        {selectedLogDetail.notes}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 11,
+                      borderRadius: 999,
+                      backgroundColor: 'rgba(255,255,255,0.08)',
+                      alignItems: 'center',
+                    }}
+                    onPress={() => setSelectedLogDetail(null)}
+                  >
+                    <Text style={{ color: '#cbd5e1', fontWeight: '700', fontSize: 13 }}>Close</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 11,
+                      borderRadius: 999,
+                      backgroundColor: '#8b5cf6',
+                      alignItems: 'center',
+                    }}
+                    onPress={() => {
+                      const log = selectedLogDetail;
+                      setSelectedLogDetail(null);
+                      if (log.date) setSelectedDate(new Date(log.date));
+                      if (log.bedtime) setBedtime(new Date(log.bedtime));
+                      if (log.wakeTime) setWakeTime(new Date(log.wakeTime));
+                      if (log.sleepQuality) setSleepQuality(log.sleepQuality);
+                      if (log.stressLevel) setStressLevel(log.stressLevel);
+                      setDifficultyFallingAsleep(log.difficultyFallingAsleep ?? null);
+                      setWakeUpCount(log.wakeUpCount ?? null);
+                      setDifficultyFallingAsleepAgain(log.difficultyFallingAsleepAgain ?? null);
+                      setTimeToFallAsleepAgain(log.timeToFallAsleepAgain ?? null);
+                      if (log.notes !== undefined) setNotes(log.notes);
+                      Toast.show({
+                        type: 'info',
+                        text1: 'Log Loaded',
+                        text2: `Editing sleep log for ${formatDateLabel(new Date(log.date || log.bedtime))}.`,
+                      });
+                    }}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Edit Log</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
           </View>
         </View>
       </Modal>

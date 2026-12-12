@@ -1109,6 +1109,18 @@ export default function OverviewScreen() {
                 <Text style={homeStyles.drawerNavText}>Sleep Goals</Text>
               </TouchableOpacity>
 
+              {/* AI Analysis */}
+              <TouchableOpacity
+                style={homeStyles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/aiAnalysis' as any);
+                }}
+              >
+                <Ionicons name="analytics-outline" size={22} color="#60a5fa" />
+                <Text style={homeStyles.drawerNavText}>AI Analysis</Text>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={homeStyles.drawerNavItem}
                 onPress={() => {

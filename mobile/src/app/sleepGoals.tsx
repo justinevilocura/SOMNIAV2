@@ -18,6 +18,32 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import LinearGradient from 'react-native-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { syncBedtimeNotification } from '../utils/notificationService';
+
+const getRecommendedSleepByAge = (age?: number, birthdate?: string): { targetHours: number; label: string } => {
+  let ageMonths = 25 * 12;
+  let ageYears = 25;
+
+  if (typeof age === 'number' && age > 0) {
+    ageYears = age;
+    ageMonths = age * 12;
+  } else if (birthdate) {
+    const birth = new Date(birthdate);
+    if (!isNaN(birth.getTime())) {
+      const now = new Date();
+      ageMonths = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+      ageYears = ageMonths / 12;
+    }
+  }
+
+  if (ageMonths <= 3) return { targetHours: 15.5, label: '14–17 hrs' };
+  if (ageMonths <= 12) return { targetHours: 14, label: '12–16 hrs' };
+  if (ageYears <= 2) return { targetHours: 12.5, label: '11–14 hrs' };
+  if (ageYears <= 5) return { targetHours: 11.5, label: '10–13 hrs' };
+  if (ageYears <= 12) return { targetHours: 10.5, label: '9–12 hrs' };
+  if (ageYears <= 17) return { targetHours: 9, label: '8–10 hrs' };
+  if (ageYears <= 64) return { targetHours: 8, label: '7–9 hrs' };
+  return { targetHours: 7.5, label: '7–8 hrs' };
+};
 import { useNotificationBadge } from '../hooks/useSleepRisk';
 
 export default function SleepGoals() {
@@ -30,6 +56,7 @@ export default function SleepGoals() {
   const [bedtimeHour, setBedtimeHour] = useState(22); // 24h format, 22 = 10 PM
   const [bedtimeMinute, setBedtimeMinute] = useState(30);
   const [sleepDuration, setSleepDuration] = useState(8); // hours
+  const [recommendedLabel, setRecommendedLabel] = useState('7–9 hrs');
   const [showPicker, setShowPicker] = useState(false);
   const [showDurationPicker, setShowDurationPicker] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -103,9 +130,9 @@ export default function SleepGoals() {
               setBedtimeMinute(m);
             }
           }
-          if (json.userData.sleepGoalDuration) {
-            setSleepDuration(Number(json.userData.sleepGoalDuration));
-          }
+          const rec = getRecommendedSleepByAge(json.userData.age, json.userData.birthdate);
+          setSleepDuration(rec.targetHours);
+          setRecommendedLabel(rec.label);
         }
       }
     } catch (e) {
@@ -304,27 +331,20 @@ export default function SleepGoals() {
           )}
         </View>
 
-        {/* Sleep Duration Goal Card */}
+        {/* Sleep Duration Goal Card (Locked to Age Baseline) */}
         <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Ionicons name="time" size={18} color="#43e97b" />
-            <Text style={styles.cardTitle}>Sleep Duration Goal</Text>
+          <View style={[styles.cardHeader, { justifyContent: 'space-between' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="time" size={18} color="#43e97b" />
+              <Text style={styles.cardTitle}>Sleep Duration Goal</Text>
+            </View>
+            <Ionicons name="lock-closed" size={16} color="#94a3b8" />
           </View>
 
-          <TouchableOpacity onPress={() => setShowDurationPicker(true)} style={styles.timePickerBtn}>
+          <View style={[styles.timePickerBtn, { opacity: 0.85 }]}>
             <Text style={styles.timeValue}>{formatDurationDisplay()}</Text>
-            <Text style={styles.editHint}>Tap to edit</Text>
-          </TouchableOpacity>
-
-          {showDurationPicker && (
-            <DateTimePicker
-              value={getDurationDate()}
-              mode="time"
-              is24Hour={true}
-              display="spinner"
-              onChange={onDurationChange}
-            />
-          )}
+            <Text style={styles.editHint}>Based on your age ({recommendedLabel})</Text>
+          </View>
         </View>
 
         {/* Estimated Wake Time Card */}
@@ -454,6 +474,17 @@ export default function SleepGoals() {
                 <Text style={[styles.drawerNavText, { color: '#a259ff', fontWeight: 'bold' }]}>
                   Sleep Goals
                 </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.replace('/aiAnalysis' as any);
+                }}
+              >
+                <Ionicons name="analytics-outline" size={22} color="#60a5fa" />
+                <Text style={styles.drawerNavText}>AI Analysis</Text>
               </TouchableOpacity>
 
               <TouchableOpacity

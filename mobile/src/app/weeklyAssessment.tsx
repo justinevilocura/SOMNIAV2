@@ -56,6 +56,20 @@ export default function WeeklyAssessmentScreen() {
       await AsyncStorage.setItem('weeklyAssessments', JSON.stringify([entry, ...list]));
       await AsyncStorage.setItem('lastWeeklyAssessmentDate', entry.submittedAt);
 
+      const token = await AsyncStorage.getItem('token');
+      if (token) {
+        const backendUrl =
+          process.env.EXPO_PUBLIC_API_URL || 'https://somniav2-production.up.railway.app';
+        await fetch(`${backendUrl}/api/sleep-log/weekly-assessment`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(entry),
+        });
+      }
+
       Alert.alert('Assessment Saved', 'Your weekly sleep assessment has been recorded.', [
         { text: 'OK', onPress: () => router.back() },
       ]);

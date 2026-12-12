@@ -2,7 +2,8 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Activ
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import LinearGradient from 'react-native-linear-gradient';
-import { BarChart, PieChart } from 'react-native-chart-kit';
+import { BarChart } from 'react-native-chart-kit';
+import Svg, { Circle } from 'react-native-svg';
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNotificationBadge } from '../hooks/useSleepRisk';
@@ -656,17 +657,23 @@ export default function SleepReports() {
       setRecoveryTrend(weeklyRecTrend);
       setBurnoutTrend(weeklyBurnTrend);
 
-      // Compute weekly Stress Level distribution from sleep logs / sleep duration
+      // Compute Stress Level distribution from the last 7 recent manual sleep logs
       let lowStress = 0;
       let modStress = 0;
       let highStress = 0;
-      weeklyData.forEach((h) => {
-        if (h > 0 && h < 16) {
-          if (h >= targetSleepHours * 0.9) lowStress += 1;
-          else if (h >= targetSleepHours * 0.72) modStress += 1;
-          else highStress += 1;
-        }
-      });
+      try {
+        const storedLogsStr = await AsyncStorage.getItem('sleepLogs');
+        const storedLogs: any[] = storedLogsStr ? JSON.parse(storedLogsStr) : [];
+        const recent7 = storedLogs.slice(0, 7);
+        recent7.forEach((log) => {
+          const lvl = (log?.stressLevel || '').toLowerCase();
+          if (lvl === 'low') lowStress += 1;
+          else if (lvl === 'moderate') modStress += 1;
+          else if (lvl === 'high') highStress += 1;
+        });
+      } catch {
+        // ignore storage read errors
+      }
       setStressCounts({ low: lowStress, moderate: modStress, high: highStress });
 
       // ── Priority-Based AI Insight Rule Engine ──
@@ -722,37 +729,37 @@ export default function SleepReports() {
           : `With a sleep consistency of ${consistencyScore}%`;
 
         setAiInsight(
-          `${consistencyPrefix}, significant fluctuations between sleep deprivation (${worstShort.duration} on ${worstShort.day}) and extended recovery sleep (${worstRebound.duration} on ${worstRebound.day}) may be disrupting your recovery. Try maintaining a more consistent 7–8-hour sleep schedule to support better recovery and reduce burnout.`
+          `${consistencyPrefix}, significant fluctuations between short sleep (${worstShort.duration} on ${worstShort.day}) and extended sleep (${worstRebound.duration} on ${worstRebound.day}) may be affecting your stress levels. Try maintaining a consistent ${recommendedRange} sleep schedule to keep stress low.`
         );
       }
-      // ── Rule 2: High Burnout & Insufficient Sleep ──
-      else if (avgVal > 0 && avgVal < 7 && peakBurnout > 60) {
+      // ── Rule 2: High Stress & Insufficient Sleep ──
+      else if (avgVal > 0 && avgVal < 7 && highStress > 0) {
         setAiInsight(
-          `You're averaging only ${formattedAvg} of sleep, while your burnout level reached ${peakBurnout} on ${peakBurnoutDay}. This pattern may indicate accumulating fatigue. Consider moving your bedtime 30 minutes earlier to give your body more time to recover.`
+          `You're averaging only ${formattedAvg} of sleep with ${highStress} high-stress ${highStress === 1 ? 'day' : 'days'} recorded in your recent sleep logs. Insufficient rest combined with elevated stress can accumulate fatigue. Consider moving your bedtime 30 minutes earlier.`
         );
       }
-      // ── Rule 3: Optimal Sleep & Recovery Alignment ──
-      else if (avgVal >= 7 && consistencyScore >= 85 && avgRecovery > avgBurnout) {
+      // ── Rule 3: Optimal Sleep & Low Stress Alignment ──
+      else if (avgVal >= 7 && consistencyScore >= 85 && lowStress >= highStress) {
         setAiInsight(
-          `You're maintaining a healthy sleep average of ${formattedAvg} with ${consistencyScore}% consistency, and your recovery levels (avg ${avgRecovery}) are consistently outperforming burnout (avg ${avgBurnout}). Keep up your current sleep routine to maintain this positive balance.`
+          `You're maintaining a healthy sleep average of ${formattedAvg} with ${consistencyScore}% consistency, and ${lowStress} low-stress ${lowStress === 1 ? 'day' : 'days'} in your recent logs. Keep up your current sleep routine to maintain this positive balance.`
         );
       }
-      // ── Rule 4: Below recommended but no burnout spike ──
+      // ── Rule 4: Below recommended ──
       else if (avgVal > 0 && avgVal < 7) {
         setAiInsight(
-          `You are averaging ${formattedAvg} of sleep, which is below the recommended 7 hours. Your average recovery score is ${avgRecovery} vs burnout at ${avgBurnout}. Try gradually adjusting your bedtime earlier to get more rest.`
+          `You are averaging ${formattedAvg} of sleep, which is below the recommended ${recommendedRange} target. Your recent logs show ${lowStress} low-stress, ${modStress} moderate-stress, and ${highStress} high-stress ${highStress === 1 ? 'day' : 'days'}. Try gradually adjusting your bedtime earlier to get more rest.`
         );
       }
       // ── Rule 5: Oversleeping ──
       else if (avgVal > 9) {
         setAiInsight(
-          `You are averaging ${formattedAvg} of sleep. While rest is important, consistently sleeping over 9 hours may leave you feeling groggy. Your recovery averages ${avgRecovery} and burnout ${avgBurnout}. Try aiming for 7–9 hours for optimal performance.`
+          `You are averaging ${formattedAvg} of sleep. While rest is important, consistently sleeping over 9 hours may leave you feeling groggy. Your recent logs show ${lowStress} low-stress and ${highStress} high-stress days. Try aiming for ${recommendedRange} for optimal performance.`
         );
       }
       // ── Rule 6: Moderate but could improve ──
       else if (avgVal >= 7) {
         setAiInsight(
-          `Your average sleep duration is ${formattedAvg}, within the optimal 7–9 hour range. Your consistency is at ${consistencyScore}% with average recovery at ${avgRecovery} and burnout at ${avgBurnout}. ${consistencyScore < 85 ? 'Try to keep a more regular bedtime to boost consistency.' : 'Keep up the great work!'}`
+          `Your average sleep duration is ${formattedAvg}, within the recommended ${recommendedRange} range. Your consistency is at ${consistencyScore}% with ${lowStress} low-stress, ${modStress} moderate-stress, and ${highStress} high-stress days logged. ${consistencyScore < 85 ? 'Try to keep a more regular bedtime to boost consistency.' : 'Keep up the great work!'}`
         );
       }
       // ── Rule 7: No data ──
@@ -884,7 +891,11 @@ export default function SleepReports() {
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={[styles.cardTitle, { marginLeft: 0 }]}>7-Day Sleep Summary</Text>
               <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                Recommended: {recommendedRange} ({targetSleepHours}h Target)
+                Recommended: {recommendedRange} ({(() => {
+                  const hrs = Math.floor(targetSleepHours);
+                  const mins = Math.round((targetSleepHours - hrs) * 60);
+                  return mins > 0 ? `${hrs}.${mins.toString().padStart(2, '0')}h` : `${hrs}h`;
+                })()} Target)
               </Text>
             </View>
           </View>
@@ -947,7 +958,14 @@ export default function SleepReports() {
               <Text style={styles.barLegendText}>Recent Sleep</Text>
             </View>
             <View style={styles.barLegendItem}>
-              <Text style={[styles.barLegendText, { color: '#10b981', fontWeight: '600' }]}>{targetSleepHours}h Target Goal</Text>
+              <Text style={[styles.barLegendText, { color: '#10b981', fontWeight: '600' }]}>
+                {(() => {
+                  const hrs = Math.floor(targetSleepHours);
+                  const mins = Math.round((targetSleepHours - hrs) * 60);
+                  return mins > 0 ? `${hrs}.${mins.toString().padStart(2, '0')}h` : `${hrs}h`;
+                })()}{' '}
+                Target Goal
+              </Text>
             </View>
           </View>
         </View>
@@ -967,57 +985,188 @@ export default function SleepReports() {
         </View>
 
         {/* 1. Stress Level Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeaderWithInfo}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="pie-chart" size={24} color="#a78bfa" />
-              <Text style={styles.cardTitle}>Stress Level</Text>
-            </View>
-          </View>
+        {(() => {
+          const totalLogs = stressCounts.low + stressCounts.moderate + stressCounts.high;
+          const pct = (n: number) => (totalLogs > 0 ? Math.round((n / totalLogs) * 1000) / 10 : 0);
+          const lowPct = pct(stressCounts.low);
+          const modPct = pct(stressCounts.moderate);
+          const highPct = pct(stressCounts.high);
 
-          {isLoading ? (
-            <ActivityIndicator size="large" color="#a78bfa" style={{ marginVertical: 30 }} />
-          ) : stressCounts.low + stressCounts.moderate + stressCounts.high === 0 ? (
-            <Text style={{ color: '#8a99ad', textAlign: 'center', marginVertical: 24, fontSize: 13 }}>
-              No sleep data available for this period.
-            </Text>
-          ) : (
-            <PieChart
-              data={[
-                {
-                  name: 'Low Stress',
-                  population: stressCounts.low,
-                  color: '#43e97b',
-                  legendFontColor: '#cbd5e1',
-                  legendFontSize: 12,
-                },
-                {
-                  name: 'Moderate',
-                  population: stressCounts.moderate,
-                  color: '#ffd166',
-                  legendFontColor: '#cbd5e1',
-                  legendFontSize: 12,
-                },
-                {
-                  name: 'High Stress',
-                  population: stressCounts.high,
-                  color: '#ff4d6d',
-                  legendFontColor: '#cbd5e1',
-                  legendFontSize: 12,
-                },
-              ]}
-              width={screenWidth - 64}
-              height={180}
-              chartConfig={{
-                color: (opacity = 1) => `rgba(255, 255, 255, ${opacity})`,
-              }}
-              accessor="population"
-              backgroundColor="transparent"
-              paddingLeft="10"
-              absolute
-            />
-          )}
-        </View>
+          const dominant =
+            stressCounts.low >= stressCounts.moderate && stressCounts.low >= stressCounts.high
+              ? { pct: Math.round(lowPct), label: 'Low stress days' }
+              : stressCounts.moderate >= stressCounts.high
+              ? { pct: Math.round(modPct), label: 'Moderate stress days' }
+              : { pct: Math.round(highPct), label: 'High stress days' };
+
+          const size = 148;
+          const strokeWidth = 16;
+          const radius = (size - strokeWidth) / 2;
+          const circumference = 2 * Math.PI * radius;
+
+          const segments = [
+            { count: stressCounts.low, color: '#2dd4bf' },
+            { count: stressCounts.moderate, color: '#facc15' },
+            { count: stressCounts.high, color: '#fb7185' },
+          ].filter((s) => s.count > 0);
+
+          let cumulativePct = 0;
+
+          const rows = [
+            { label: 'Low stress', count: stressCounts.low, pct: lowPct, color: '#2dd4bf' },
+            { label: 'Moderate stress', count: stressCounts.moderate, pct: modPct, color: '#facc15' },
+            { label: 'High stress', count: stressCounts.high, pct: highPct, color: '#fb7185' },
+          ];
+
+          return (
+            <View style={styles.card}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 18 }}>
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 11,
+                    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginRight: 12,
+                  }}
+                >
+                  <Ionicons name="pie-chart-outline" size={20} color="#c084fc" />
+                </View>
+                <View>
+                  <Text style={[styles.cardTitle, { marginLeft: 0, marginBottom: 2 }]}>
+                    Stress Level
+                  </Text>
+                  <Text style={{ color: '#94a3b8', fontSize: 12 }}>
+                    Self-reported · last {totalLogs} sleep {totalLogs === 1 ? 'log' : 'logs'}
+                  </Text>
+                </View>
+              </View>
+
+              {isLoading ? (
+                <ActivityIndicator size="large" color="#a78bfa" style={{ marginVertical: 30 }} />
+              ) : totalLogs === 0 ? (
+                <Text style={{ color: '#8a99ad', textAlign: 'center', marginVertical: 24, fontSize: 13 }}>
+                  No manual sleep logs recorded yet.
+                </Text>
+              ) : (
+                <>
+                  {/* Donut Chart */}
+                  <View style={{ alignItems: 'center', justifyContent: 'center', marginVertical: 10 }}>
+                    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+                      <Svg width={size} height={size}>
+                        <Circle
+                          cx={size / 2}
+                          cy={size / 2}
+                          r={radius}
+                          stroke="rgba(255, 255, 255, 0.08)"
+                          strokeWidth={strokeWidth}
+                          fill="transparent"
+                        />
+                        {segments.map((seg, idx) => {
+                          const segPct = seg.count / totalLogs;
+                          const segLen = segPct * circumference;
+                          const gap = segments.length > 1 ? 3 : 0;
+                          const dashArray = `${Math.max(0, segLen - gap)} ${circumference}`;
+                          const rotation = -90 + cumulativePct * 360;
+                          cumulativePct += segPct;
+                          return (
+                            <Circle
+                              key={idx}
+                              cx={size / 2}
+                              cy={size / 2}
+                              r={radius}
+                              stroke={seg.color}
+                              strokeWidth={strokeWidth}
+                              strokeDasharray={dashArray}
+                              strokeLinecap="butt"
+                              fill="transparent"
+                              origin={`${size / 2}, ${size / 2}`}
+                              rotation={rotation}
+                            />
+                          );
+                        })}
+                      </Svg>
+                      <View style={{ position: 'absolute', alignItems: 'center' }}>
+                        <Text style={{ color: '#ffffff', fontSize: 28, fontWeight: '800' }}>
+                          {dominant.pct}%
+                        </Text>
+                        <Text style={{ color: '#94a3b8', fontSize: 11, marginTop: 2 }}>
+                          {dominant.label}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Breakdown Rows */}
+                  <View style={{ gap: 14, marginTop: 18 }}>
+                    {rows.map((row) => (
+                      <View key={row.label}>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            marginBottom: 6,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: 4,
+                                backgroundColor: row.color,
+                                marginRight: 8,
+                              }}
+                            />
+                            <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>
+                              {row.label}
+                            </Text>
+                          </View>
+                          <Text style={{ color: '#cbd5e1', fontSize: 12, fontWeight: '700' }}>
+                            {row.count} of {totalLogs} days{' '}
+                            <Text style={{ color: '#94a3b8', fontWeight: '400' }}>· {row.pct}%</Text>
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            height: 6,
+                            borderRadius: 3,
+                            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          <View
+                            style={{
+                              height: '100%',
+                              width: `${row.pct}%`,
+                              backgroundColor: row.color,
+                              borderRadius: 3,
+                            }}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View
+                    style={{
+                      height: 1,
+                      backgroundColor: 'rgba(255, 255, 255, 0.07)',
+                      marginTop: 18,
+                      marginBottom: 12,
+                    }}
+                  />
+                  <Text style={{ color: '#94a3b8', fontSize: 12 }}>
+                    Based on {totalLogs} recorded sleep {totalLogs === 1 ? 'log' : 'logs'}
+                  </Text>
+                </>
+              )}
+            </View>
+          );
+        })()}
 
         {/* 2. AI Insight Card */}
         <View style={styles.card}>
@@ -1217,6 +1366,18 @@ export default function SleepReports() {
               >
                 <Ionicons name="moon-outline" size={22} color="#a259ff" />
                 <Text style={styles.drawerNavText}>Sleep Goals</Text>
+              </TouchableOpacity>
+
+              {/* AI Analysis */}
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/aiAnalysis' as any);
+                }}
+              >
+                <Ionicons name="analytics-outline" size={22} color="#60a5fa" />
+                <Text style={styles.drawerNavText}>AI Analysis</Text>
               </TouchableOpacity>
 
               <TouchableOpacity

@@ -181,7 +181,7 @@ export default function Diary() {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Sleep Diary</Text>
+      <Text style={styles.cardTitle}>Diary</Text>
       <TouchableOpacity 
         style={styles.addDiaryButton}
         onPress={() => setShowDiaryModal(true)}

@@ -510,32 +510,23 @@ export default function Home() {
       // BPM is strictly based on today's exercise session avg BPM.
       // If no exercise session today → 0 BPM.
       setHeartRateData(heartRate || []);
-      if (lastExerciseSession && heartRate && heartRate.length > 0) {
-        const allSamples = heartRate.flatMap(record => (record?.samples && Array.isArray(record.samples)) ? record.samples : []).filter(Boolean);
-        const validSamples = allSamples.filter(sample => sample?.time && typeof sample.beatsPerMinute === 'number');
+      if (heartRate && heartRate.length > 0) {
+        const allSamples = heartRate
+          .flatMap((record) =>
+            record?.samples && Array.isArray(record.samples) ? record.samples : []
+          )
+          .filter(Boolean);
+        const validSamples = allSamples.filter(
+          (sample) => sample?.time && typeof sample.beatsPerMinute === 'number' && sample.beatsPerMinute > 0
+        );
 
-        if (validSamples.length > 0 && lastExerciseSession.startTime && lastExerciseSession.endTime) {
-          const sessionStart = new Date(lastExerciseSession.startTime).getTime();
-          const sessionEnd = new Date(lastExerciseSession.endTime).getTime();
-
-          const sessionSamples = validSamples.filter(sample => {
-            const time = new Date(sample.time).getTime();
-            return time >= sessionStart && time <= sessionEnd;
-          });
-
-          if (sessionSamples.length > 0) {
-            const sum = sessionSamples.reduce((acc, curr) => acc + (curr.beatsPerMinute || 0), 0);
-            const avg = Math.floor(sum / sessionSamples.length);
-            setLatestHeartRate(avg);
-          } else {
-            // Exercise session exists but no HR samples in that window → 0
-            setLatestHeartRate(0);
-          }
+        if (validSamples.length > 0) {
+          const sum = validSamples.reduce((acc, curr) => acc + (curr.beatsPerMinute || 0), 0);
+          setLatestHeartRate(Math.round(sum / validSamples.length));
         } else {
           setLatestHeartRate(0);
         }
       } else {
-        // No exercise session today → BPM is 0
         setLatestHeartRate(0);
       }
 
@@ -641,7 +632,7 @@ export default function Home() {
       color: '#5d3fd3',
     },
     {
-      label: hasHeartRateToday ? 'Latest Session Avg BPM' : 'latest session avg BPM',
+      label: hasHeartRateToday ? 'Latest Avg BPM' : 'latest avg BPM',
       value: latestHeartRate,
       unit: 'BPM',
       icon: 'heart-outline',
@@ -897,7 +888,7 @@ export default function Home() {
                 <Text style={[dashStyles.cardValue, { color: '#f43f5e', fontSize: 22 }]} numberOfLines={1}>
                   {latestHeartRate} <Text style={{ fontSize: 13, fontWeight: '700' }}>BPM</Text>
                 </Text>
-                <Text style={dashStyles.cardLabel}>latest session avg BPM</Text>
+                <Text style={dashStyles.cardLabel}>latest avg BPM</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1034,6 +1025,18 @@ export default function Home() {
               >
                 <Ionicons name="moon-outline" size={22} color="#a259ff" />
                 <Text style={styles.drawerNavText}>Sleep Goals</Text>
+              </TouchableOpacity>
+
+              {/* AI Analysis */}
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/aiAnalysis' as any);
+                }}
+              >
+                <Ionicons name="analytics-outline" size={22} color="#60a5fa" />
+                <Text style={styles.drawerNavText}>AI Analysis</Text>
               </TouchableOpacity>
 
               {/* 6. Sleep Diary */}
