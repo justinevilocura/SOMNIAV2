@@ -12,6 +12,7 @@ import heartRateRouter from "./routes/heartRateRoutes.js";
 import sleepSessionRouter from "./routes/sleepSessionRoutes.js";
 import spo2Router from "./routes/spo2Routes.js";
 import aiRouter from "./routes/aiRoutes.js";
+import sleepLogRouter from "./routes/sleepLogRoutes.js";
 import exerciseRouter from "./routes/exerciseRoutes.js";
 
 const app = express();
@@ -69,6 +70,7 @@ app.use('/api/heartRate', heartRateRouter);
 app.use('/api/sleepSession', sleepSessionRouter);
 app.use('/api/spo2', spo2Router);
 app.use('/api/ai', aiRouter);
+app.use('/api/sleep-log', sleepLogRouter);
 app.use('/api/exercise', exerciseRouter);
 
 // Global Error Handler to catch middleware errors (like PayloadTooLargeError from express.json)
