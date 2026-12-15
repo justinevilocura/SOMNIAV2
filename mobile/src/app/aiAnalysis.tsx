@@ -675,6 +675,28 @@ export default function AiAnalysisScreen() {
                 <Text style={homeStyles.drawerNavText}>Sleep Goals</Text>
               </TouchableOpacity>
 
+              <TouchableOpacity
+                style={homeStyles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/academicSchedule' as any);
+                }}
+              >
+                <Ionicons name="calendar-outline" size={22} color="#c084fc" />
+                <Text style={homeStyles.drawerNavText}>Scheduler</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={homeStyles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/burnoutEngine' as any);
+                }}
+              >
+                <Ionicons name="flame-outline" size={22} color="#fbbf24" />
+                <Text style={homeStyles.drawerNavText}>Burnout & Fatigue</Text>
+              </TouchableOpacity>
+
               {/* Active Tab: AI Analysis */}
               <TouchableOpacity
                 style={[

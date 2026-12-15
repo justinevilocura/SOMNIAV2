@@ -2,7 +2,6 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Activ
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import LinearGradient from 'react-native-linear-gradient';
-import { BarChart } from 'react-native-chart-kit';
 import Svg, { Circle } from 'react-native-svg';
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -657,15 +656,26 @@ export default function SleepReports() {
       setRecoveryTrend(weeklyRecTrend);
       setBurnoutTrend(weeklyBurnTrend);
 
-      // Compute Stress Level distribution from the last 7 recent manual sleep logs
+      // Compute Stress Level distribution from manual sleep logs within the selected 7-day window
       let lowStress = 0;
       let modStress = 0;
       let highStress = 0;
       try {
         const storedLogsStr = await AsyncStorage.getItem('sleepLogs');
         const storedLogs: any[] = storedLogsStr ? JSON.parse(storedLogsStr) : [];
-        const recent7 = storedLogs.slice(0, 7);
-        recent7.forEach((log) => {
+        const windowEnd = new Date();
+        windowEnd.setDate(windowEnd.getDate() - weekOffset * 7);
+        windowEnd.setHours(23, 59, 59, 999);
+        const windowStart = new Date(windowEnd);
+        windowStart.setDate(windowEnd.getDate() - 6);
+        windowStart.setHours(0, 0, 0, 0);
+
+        const filteredLogs = storedLogs.filter((log) => {
+          const d = new Date(log?.date || log?.bedtime || log?.createdAt);
+          return !isNaN(d.getTime()) && d >= windowStart && d <= windowEnd;
+        });
+
+        filteredLogs.forEach((log) => {
           const lvl = (log?.stressLevel || '').toLowerCase();
           if (lvl === 'low') lowStress += 1;
           else if (lvl === 'moderate') modStress += 1;
@@ -873,14 +883,14 @@ export default function SleepReports() {
               onPress={() => setWeekOffset(0)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.weekToggleText, weekOffset === 0 && styles.weekToggleTextActive]}>This Week</Text>
+              <Text style={[styles.weekToggleText, weekOffset === 0 && styles.weekToggleTextActive]}>Last 7 days</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.weekToggleBtn, weekOffset === 1 && styles.weekToggleBtnActive]}
               onPress={() => setWeekOffset(1)}
               activeOpacity={0.7}
             >
-              <Text style={[styles.weekToggleText, weekOffset === 1 && styles.weekToggleTextActive]}>Last Week</Text>
+              <Text style={[styles.weekToggleText, weekOffset === 1 && styles.weekToggleTextActive]}>Previous 7 days</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -902,49 +912,163 @@ export default function SleepReports() {
           {isLoading ? (
             <ActivityIndicator size="large" color="#a259ff" style={{ marginVertical: 40 }} />
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ position: 'relative' }}>
-                {/* Dashed Age-Based Sleep Target Goal Line (rendered behind bars) */}
-                {(() => {
-                  const maxVal = Math.max(
-                    ...(chartData.datasets?.[0]?.data || [0]),
-                    targetSleepHours,
-                    1
-                  );
-                  const plotTop = 16;
-                  const plotHeight = 169;
-                  const ratio = Math.min(1, Math.max(0, targetSleepHours / maxVal));
-                  const topPos = plotTop + plotHeight * (1 - ratio);
-                  return (
+            (() => {
+              const values = chartData.datasets?.[0]?.data || [0, 0, 0, 0, 0, 0, 0];
+              const colorFns = (chartData.datasets?.[0] as any)?.colors || [];
+              const rawMax = Math.max(...values, targetSleepHours, 8);
+              const yMax = Math.ceil(rawMax / 2) * 2;
+              const chartHeight = 180;
+              const step = yMax >= 12 ? 4 : 2;
+              const ticks: number[] = [];
+              for (let t = yMax; t >= 0; t -= step) {
+                ticks.push(t);
+              }
+              if (ticks[ticks.length - 1] !== 0) ticks.push(0);
+
+              const targetTop = chartHeight * (1 - Math.min(1, Math.max(0, targetSleepHours / yMax)));
+
+              const formatBarDuration = (h: number) => {
+                if (!h || h <= 0) return '';
+                const hrs = Math.floor(h);
+                const mins = Math.round((h - hrs) * 60);
+                return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+              };
+
+              return (
+                <View style={{ marginTop: 14, marginBottom: 8 }}>
+                  <View style={{ flexDirection: 'row', height: chartHeight + 24 }}>
+                    {/* Y-Axis Labels */}
                     <View
-                      pointerEvents="none"
                       style={{
-                        position: 'absolute',
-                        left: 52,
-                        right: 14,
-                        top: topPos,
-                        borderTopWidth: 1.5,
-                        borderColor: 'rgba(16, 185, 129, 0.45)',
-                        borderStyle: 'dashed',
+                        width: 36,
+                        height: chartHeight,
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-end',
+                        paddingRight: 8,
+                        marginTop: 18,
                       }}
-                    />
-                  );
-                })()}
-                <BarChart
-                  data={chartData}
-                  width={Math.max(screenWidth - 50, 440)}
-                  height={225}
-                  yAxisSuffix="h"
-                  yAxisLabel=""
-                  chartConfig={chartConfig}
-                  style={styles.chartStyle}
-                  showValuesOnTopOfBars={true}
-                  fromZero={true}
-                  withCustomBarColorFromData={true}
-                  flatColor={true}
-                />
-              </View>
-            </ScrollView>
+                    >
+                      {ticks.map((tick) => (
+                        <Text key={tick} style={{ color: '#94a3b8', fontSize: 10 }}>
+                          {tick}h
+                        </Text>
+                      ))}
+                    </View>
+
+                    {/* Plot Area */}
+                    <View style={{ flex: 1, height: chartHeight, marginTop: 18, position: 'relative' }}>
+                      {/* Horizontal Grid Lines */}
+                      {ticks.map((tick) => {
+                        const lineTop = chartHeight * (1 - tick / yMax);
+                        return (
+                          <View
+                            key={tick}
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              right: 0,
+                              top: lineTop,
+                              borderTopWidth: 1,
+                              borderColor: 'rgba(255, 255, 255, 0.06)',
+                              borderStyle: 'dashed',
+                            }}
+                          />
+                        );
+                      })}
+
+                      {/* Dashed Target Goal Line (behind bars) */}
+                      <View
+                        pointerEvents="none"
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          top: targetTop,
+                          borderTopWidth: 1.5,
+                          borderColor: 'rgba(16, 185, 129, 0.55)',
+                          borderStyle: 'dashed',
+                        }}
+                      />
+
+                      {/* Bars Row */}
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-end',
+                          height: chartHeight,
+                          justifyContent: 'space-around',
+                        }}
+                      >
+                        {chartData.labels.map((label, idx) => {
+                          const val = values[idx] || 0;
+                          const barH = val > 0 ? Math.max(4, (val / yMax) * chartHeight) : 0;
+                          const barColor = colorFns[idx] ? colorFns[idx](1) : '#a855f7';
+                          const durText = formatBarDuration(val);
+
+                          return (
+                            <View
+                              key={`${label}-${idx}`}
+                              style={{
+                                flex: 1,
+                                alignItems: 'center',
+                                justifyContent: 'flex-end',
+                                height: chartHeight,
+                              }}
+                            >
+                              {val > 0 && (
+                                <Text
+                                  style={{
+                                    color: '#c4b5fd',
+                                    fontSize: 9,
+                                    fontWeight: '600',
+                                    marginBottom: 3,
+                                  }}
+                                  numberOfLines={1}
+                                >
+                                  {durText}
+                                </Text>
+                              )}
+                              <View
+                                style={{
+                                  width: 22,
+                                  height: barH,
+                                  backgroundColor: barColor,
+                                  borderTopLeftRadius: 6,
+                                  borderTopRightRadius: 6,
+                                }}
+                              />
+                            </View>
+                          );
+                        })}
+                      </View>
+
+                      {/* X-Axis Labels */}
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-around',
+                          marginTop: 6,
+                        }}
+                      >
+                        {chartData.labels.map((label, idx) => (
+                          <Text
+                            key={`${label}-x-${idx}`}
+                            style={{
+                              flex: 1,
+                              textAlign: 'center',
+                              color: '#cbd5e1',
+                              fontSize: 11,
+                            }}
+                          >
+                            {label}
+                          </Text>
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              );
+            })()
           )}
 
           {/* Bar Legend */}
@@ -1039,7 +1163,7 @@ export default function SleepReports() {
                     Stress Level
                   </Text>
                   <Text style={{ color: '#94a3b8', fontSize: 12 }}>
-                    Self-reported · last {totalLogs} sleep {totalLogs === 1 ? 'log' : 'logs'}
+                    Self-reported · {weekOffset === 0 ? 'Last 7 days' : 'Previous 7 days'}
                   </Text>
                 </View>
               </View>
@@ -1172,7 +1296,7 @@ export default function SleepReports() {
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Ionicons name="information-circle" size={24} color="#5d3fd3" />
-            <Text style={styles.cardTitle}>AI Insight</Text>
+            <Text style={styles.cardTitle}>Sleep Insights</Text>
           </View>
           {isLoading ? (
             <ActivityIndicator size="small" color="#5d3fd3" />
@@ -1366,6 +1490,29 @@ export default function SleepReports() {
               >
                 <Ionicons name="moon-outline" size={22} color="#a259ff" />
                 <Text style={styles.drawerNavText}>Sleep Goals</Text>
+              </TouchableOpacity>
+
+              {/* Academic Schedule */}
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/academicSchedule' as any);
+                }}
+              >
+                <Ionicons name="calendar-outline" size={22} color="#c084fc" />
+                <Text style={styles.drawerNavText}>Scheduler</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/burnoutEngine' as any);
+                }}
+              >
+                <Ionicons name="flame-outline" size={22} color="#fbbf24" />
+                <Text style={styles.drawerNavText}>Burnout & Fatigue</Text>
               </TouchableOpacity>
 
               {/* AI Analysis */}

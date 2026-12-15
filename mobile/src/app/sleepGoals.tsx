@@ -480,6 +480,28 @@ export default function SleepGoals() {
                 style={styles.drawerNavItem}
                 onPress={() => {
                   setIsMenuOpen(false);
+                  router.replace('/academicSchedule' as any);
+                }}
+              >
+                <Ionicons name="calendar-outline" size={22} color="#c084fc" />
+                <Text style={styles.drawerNavText}>Scheduler</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.replace('/burnoutEngine' as any);
+                }}
+              >
+                <Ionicons name="flame-outline" size={22} color="#fbbf24" />
+                <Text style={styles.drawerNavText}>Burnout & Fatigue</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
                   router.replace('/aiAnalysis' as any);
                 }}
               >

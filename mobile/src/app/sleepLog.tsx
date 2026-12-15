@@ -1309,18 +1309,8 @@ export default function SleepLog() {
                             {log.durationFormatted || '7h 00m'}
                           </Text>
                         </View>
-                        <Text style={logStyles.logSubDetails}>
-                          Quality: {log.sleepQuality || 'Good'} • Stress:{' '}
-                          {log.stressLevel || 'Moderate'}
-                          {log.wakeUpCount !== null && log.wakeUpCount !== undefined
-                            ? ` • Wake-ups: ${log.wakeUpCount}`
-                            : ''}
-                          {log.tag ? ` • ${log.tag}` : ''}
-                        </Text>
                       </View>
-                      <Text style={logStyles.logEmoji}>
-                        {getQualityEmoji(log.sleepQuality)}
-                      </Text>
+                      <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
                     </TouchableOpacity>
                   );
                 })
@@ -1468,6 +1458,29 @@ export default function SleepLog() {
               >
                 <Ionicons name="moon-outline" size={22} color="#a259ff" />
                 <Text style={homeStyles.drawerNavText}>Sleep Goals</Text>
+              </TouchableOpacity>
+
+              {/* Academic Schedule */}
+              <TouchableOpacity
+                style={homeStyles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/academicSchedule' as any);
+                }}
+              >
+                <Ionicons name="calendar-outline" size={22} color="#c084fc" />
+                <Text style={homeStyles.drawerNavText}>Scheduler</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={homeStyles.drawerNavItem}
+                onPress={() => {
+                  setIsMenuOpen(false);
+                  router.push('/burnoutEngine' as any);
+                }}
+              >
+                <Ionicons name="flame-outline" size={22} color="#fbbf24" />
+                <Text style={homeStyles.drawerNavText}>Burnout & Fatigue</Text>
               </TouchableOpacity>
 
               {/* AI Analysis */}
