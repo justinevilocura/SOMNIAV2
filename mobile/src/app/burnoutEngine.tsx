@@ -128,7 +128,39 @@ export default function BurnoutEngineScreen() {
       const sleepJson = await sleepRes.json();
       const rawSessions =
         sleepJson?.data?.sessions || sleepJson?.sleepSessions || sleepJson?.sessions || [];
-      setSessions(Array.isArray(rawSessions) ? rawSessions : []);
+      const wearableList: any[] = Array.isArray(rawSessions) ? rawSessions : [];
+
+      // Merge local manual sleepLogs for days without a wearable session
+      try {
+        const logsStr = await AsyncStorage.getItem('sleepLogs');
+        if (logsStr) {
+          const parsedLogs = JSON.parse(logsStr);
+          if (Array.isArray(parsedLogs)) {
+            parsedLogs.forEach((l: any) => {
+              const logDate = new Date(l.date || l.bedtime);
+              if (!isNaN(logDate.getTime())) {
+                const dStr = logDate.toDateString();
+                const exists = wearableList.some(
+                  (s) => new Date(s.endTime || s.startTime).toDateString() === dStr
+                );
+                if (!exists && typeof l.totalDurationMinutes === 'number') {
+                  const endD = new Date(logDate);
+                  endD.setHours(8, 0, 0, 0);
+                  const startD = new Date(endD.getTime() - l.totalDurationMinutes * 60000);
+                  wearableList.push({
+                    startTime: startD.toISOString(),
+                    endTime: endD.toISOString(),
+                  });
+                }
+              }
+            });
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      setSessions(wearableList);
     } catch (err) {
       console.log('Error loading burnout engine:', err);
     } finally {

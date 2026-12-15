@@ -93,8 +93,9 @@ export default function SchedulerScreen() {
   const [selectedDay, setSelectedDay] = useState<Date>(() => new Date());
   const [blocks, setBlocks] = useState<ScheduleBlock[]>([]);
 
-  // Add to schedule modal state
+  // Add / Edit schedule modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newType, setNewType] = useState<TaskType>('Work');
   const [newDate, setNewDate] = useState<Date>(() => new Date());
@@ -317,7 +318,52 @@ export default function SchedulerScreen() {
   };
 
   const openAddModal = () => {
+    setEditingBlockId(null);
+    setNewTitle('');
+    setNewType('Work');
     setNewDate(new Date(selectedDay));
+    const defStart = new Date();
+    defStart.setHours(9, 0, 0, 0);
+    const defEnd = new Date();
+    defEnd.setHours(10, 30, 0, 0);
+    setNewStartTime(defStart);
+    setNewEndTime(defEnd);
+    setNewIntensity('Intense');
+    setNewRepeat('Does not repeat');
+    setNewLocation('');
+    setNewNotes('');
+    setIsAddModalOpen(true);
+  };
+
+  const openEditModal = (block: ScheduleBlock) => {
+    setEditingBlockId(block.id);
+    setNewTitle(block.title);
+    setNewType(block.type);
+    const parsedDate = new Date(block.dateStr);
+    setNewDate(!isNaN(parsedDate.getTime()) ? parsedDate : new Date(selectedDay));
+
+    const parseTimeToDate = (tStr: string, fallbackH: number, fallbackM: number) => {
+      const d = new Date();
+      const match = tStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
+      if (match) {
+        let h = parseInt(match[1], 10);
+        const m = parseInt(match[2], 10);
+        const ampm = match[3].toUpperCase();
+        if (ampm === 'PM' && h !== 12) h += 12;
+        if (ampm === 'AM' && h === 12) h = 0;
+        d.setHours(h, m, 0, 0);
+      } else {
+        d.setHours(fallbackH, fallbackM, 0, 0);
+      }
+      return d;
+    };
+
+    setNewStartTime(parseTimeToDate(block.startTimeStr, 9, 0));
+    setNewEndTime(parseTimeToDate(block.endTimeStr, 10, 30));
+    setNewIntensity(block.intensity);
+    setNewRepeat(block.repeat);
+    setNewLocation(block.location || '');
+    setNewNotes(block.notes || '');
     setIsAddModalOpen(true);
   };
 
@@ -330,8 +376,8 @@ export default function SchedulerScreen() {
     const period: 'Morning' | 'Afternoon' | 'Evening' =
       hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
 
-    const created: ScheduleBlock = {
-      id: Date.now().toString(),
+    const blockData: ScheduleBlock = {
+      id: editingBlockId || Date.now().toString(),
       title: newTitle.trim(),
       type: newType,
       dateStr: newDate.toDateString(),
@@ -343,9 +389,14 @@ export default function SchedulerScreen() {
       location: newLocation.trim() || undefined,
       notes: newNotes.trim() || undefined,
     };
-    const updated = [...blocks, created];
+
+    const updated = editingBlockId
+      ? blocks.map((b) => (b.id === editingBlockId ? blockData : b))
+      : [...blocks, blockData];
+
     setBlocks(updated);
     await AsyncStorage.setItem('academicScheduleBlocks', JSON.stringify(updated));
+    setEditingBlockId(null);
     setNewTitle('');
     setNewLocation('');
     setNewNotes('');
@@ -453,46 +504,46 @@ export default function SchedulerScreen() {
             <ActivityIndicator size="large" color="#a855f7" style={{ marginVertical: 24 }} />
           ) : (
             <>
-            <View style={styles.metricsRow}>
-              <View style={styles.metricBox}>
-                <Text style={styles.metricLabel}>7-Day Sleep Debt</Text>
-                <Text
-                  style={[
-                    styles.metricVal,
-                    { color: sleepDebtHours > 4 ? '#f87171' : '#34d399' },
-                  ]}
-                >
-                  {sleepDebtHours}h
-                </Text>
-                <Text style={styles.metricSub}>Target: {targetHours}h / night</Text>
+              <View style={styles.metricsRow}>
+                <View style={styles.metricBox}>
+                  <Text style={styles.metricLabel}>7-Day Sleep Debt</Text>
+                  <Text
+                    style={[
+                      styles.metricVal,
+                      { color: sleepDebtHours > 4 ? '#f87171' : '#34d399' },
+                    ]}
+                  >
+                    {sleepDebtHours}h
+                  </Text>
+                  <Text style={styles.metricSub}>Target: {targetHours}h / night</Text>
+                </View>
+                <View style={styles.metricDivider} />
+                <View style={styles.metricBox}>
+                  <Text style={styles.metricLabel}>Cognitive Capacity</Text>
+                  <Text
+                    style={[
+                      styles.metricVal,
+                      {
+                        color:
+                          baseCapacity >= 75
+                            ? '#34d399'
+                            : baseCapacity >= 50
+                              ? '#fbbf24'
+                              : '#f87171',
+                      },
+                    ]}
+                  >
+                    {baseCapacity}%
+                  </Text>
+                  <Text style={styles.metricSub}>
+                    Avg Sleep: {avgSleepHours > 0 ? `${avgSleepHours}h` : '—'} • Stress:{' '}
+                    {latestStress}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricBox}>
-                <Text style={styles.metricLabel}>Cognitive Capacity</Text>
-                <Text
-                  style={[
-                    styles.metricVal,
-                    {
-                      color:
-                        baseCapacity >= 75
-                          ? '#34d399'
-                          : baseCapacity >= 50
-                            ? '#fbbf24'
-                            : '#f87171',
-                    },
-                  ]}
-                >
-                  {baseCapacity}%
-                </Text>
-                <Text style={styles.metricSub}>
-                  Avg Sleep: {avgSleepHours > 0 ? `${avgSleepHours}h` : '—'} • Stress:{' '}
-                  {latestStress}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.summaryHelperText}>
-              Sleep debt is the total hours missed below your {targetHours}h target over the past 7 days.
-            </Text>
+              <Text style={styles.summaryHelperText}>
+                Sleep debt is the total hours missed below your {targetHours}h target over the past 7 days.
+              </Text>
             </>
           )}
         </View>
@@ -532,12 +583,20 @@ export default function SchedulerScreen() {
                       <Text style={styles.blockMeta}>📍 {block.location}</Text>
                     )}
                   </View>
-                  <TouchableOpacity
-                    onPress={() => handleDeleteBlock(block.id)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Ionicons name="trash-outline" size={18} color="#64748b" />
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <TouchableOpacity
+                      onPress={() => openEditModal(block)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="pencil-outline" size={18} color="#94a3b8" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteBlock(block.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="trash-outline" size={18} color="#64748b" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 <View style={styles.blockBadgeRow}>
@@ -574,7 +633,9 @@ export default function SchedulerScreen() {
               activeOpacity={0.7}
             >
               <Ionicons name="chevron-back" size={22} color="#fff" />
-              <Text style={styles.modalHeaderTitle}>Add to schedule</Text>
+              <Text style={styles.modalHeaderTitle}>
+                {editingBlockId ? 'Edit schedule' : 'Add to schedule'}
+              </Text>
             </TouchableOpacity>
             <Text style={styles.modalSubtitle}>
               Tell SOMNiA what is on your day so it can estimate how ready you will be for each

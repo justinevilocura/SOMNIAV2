@@ -514,25 +514,6 @@ export default function SleepLog() {
         targetDateStr === new Date().toDateString() ||
         targetDateStr === new Date(Date.now() - 86400000).toDateString();
 
-      if (cachedWearable?.totalSleepFormatted && isTodayOrYesterday) {
-        const h =
-          cachedWearable.hours !== undefined
-            ? cachedWearable.hours
-            : Math.floor((cachedWearable.totalMinutes || 420) / 60);
-        const m =
-          cachedWearable.minutes !== undefined
-            ? cachedWearable.minutes
-            : (cachedWearable.totalMinutes || 420) % 60;
-        setRecordedDuration({
-          hours: h,
-          mins: m,
-          formatted: cachedWearable.totalSleepFormatted,
-        });
-        setHasDataForSelectedDate(true);
-        setLoadingDateData(false);
-        return;
-      }
-
       // 3. No session recorded for this date
       setRecordedDuration(null);
       setHasDataForSelectedDate(false);
@@ -1656,6 +1637,31 @@ export default function SleepLog() {
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 11,
+                      borderRadius: 999,
+                      backgroundColor: 'rgba(239, 68, 68, 0.16)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(239, 68, 68, 0.4)',
+                      alignItems: 'center',
+                    }}
+                    onPress={async () => {
+                      const targetId = selectedLogDetail.id;
+                      const updated = recentLogs.filter((l) => l.id !== targetId);
+                      setRecentLogs(updated);
+                      await AsyncStorage.setItem('sleepLogs', JSON.stringify(updated));
+                      setSelectedLogDetail(null);
+                      Toast.show({
+                        type: 'info',
+                        text1: 'Log Deleted',
+                        text2: 'Removed from Recent Manual Logs.',
+                      });
+                    }}
+                  >
+                    <Text style={{ color: '#f87171', fontWeight: '700', fontSize: 13 }}>Delete</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={{
                       flex: 1,

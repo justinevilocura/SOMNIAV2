@@ -160,7 +160,220 @@ export default function NotificationsScreen() {
   const [bedtimeReminder, setBedtimeReminder] = useState(true);
   const [recoveryTips, setRecoveryTips] = useState(true);
   const [syncReminder, setSyncReminder] = useState(false);
-  const [weeklyInsights, setWeeklyInsights] = useState(false);
+  const [weeklyInsights, setWeeklyInsights] = useState(true);
+  const [debtAlert, setDebtAlert] = useState<{
+    debtHours: number;
+    targetHours: number;
+    latencyMs: number;
+    ackResponse: string | null;
+    ackTime: string | null;
+  }>({
+    debtHours: 0,
+    targetHours: 8,
+    latencyMs: 0,
+    ackResponse: null,
+    ackTime: null,
+  });
+
+  useEffect(() => {
+    const evaluateSleepDebtAlert = async () => {
+      const startMs = Date.now();
+      try {
+        const ackStr = await AsyncStorage.getItem('sleepDebtAlertAck');
+        const ackParsed = ackStr ? JSON.parse(ackStr) : null;
+        const token = await AsyncStorage.getItem('token');
+        if (!token) return;
+
+        const apiBase =
+          process.env.EXPO_PUBLIC_API_URL || 'https://somniav2-production.up.railway.app';
+
+        let target = 8;
+        const userRes = await fetch(`${apiBase}/api/user/data`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const userJson = await userRes.json();
+        if (userJson?.success && userJson?.userData) {
+          const age = userJson.userData.age;
+          if (typeof age === 'number' && age > 0) {
+            if (age <= 2) target = 12.5;
+            else if (age <= 5) target = 11.5;
+            else if (age <= 12) target = 10.5;
+            else if (age <= 17) target = 9;
+            else if (age <= 64) target = 8;
+            else target = 7.5;
+          }
+        }
+
+        const sleepRes = await fetch(`${apiBase}/api/sleepSession/history`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const sleepJson = await sleepRes.json();
+        const sessions: any[] = Array.isArray(sleepJson?.data?.sessions)
+          ? sleepJson.data.sessions
+          : [];
+
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - 6);
+        cutoff.setHours(0, 0, 0, 0);
+
+        const dayTotals: Record<string, number> = {};
+        sessions.forEach((s) => {
+          const st = new Date(s.startTime);
+          const en = new Date(s.endTime || s.startTime);
+          if (!isNaN(en.getTime()) && en >= cutoff) {
+            let netMs = Math.max(0, en.getTime() - st.getTime());
+            if (Array.isArray(s.stages) && s.stages.length > 0) {
+              let stageMs = 0;
+              s.stages.forEach((stage: any) => {
+                if (
+                  stage.stage !== 1 &&
+                  stage.stage !== 3 &&
+                  stage.stage !== 'AWAKE' &&
+                  stage.stage !== 'OUT_OF_BED'
+                ) {
+                  stageMs += Math.max(
+                    0,
+                    new Date(stage.endTime).getTime() - new Date(stage.startTime).getTime()
+                  );
+                }
+              });
+              if (stageMs > 0) netMs = stageMs;
+            }
+            const k = en.toDateString();
+            dayTotals[k] = (dayTotals[k] || 0) + netMs / (1000 * 60 * 60);
+          }
+        });
+
+        const vals = Object.values(dayTotals).filter((h) => h > 0 && h < 18);
+        const debt =
+          vals.length > 0
+            ? Math.round(vals.reduce((acc, h) => acc + Math.max(0, target - h), 0) * 10) / 10
+            : 0;
+
+        setDebtAlert({
+          debtHours: debt,
+          targetHours: target,
+          latencyMs: Math.max(1, Date.now() - startMs),
+          ackResponse: ackParsed?.response || null,
+          ackTime: ackParsed?.time || null,
+        });
+
+        // Push a real device notification if sleep debt crosses Moderate/Severe threshold (once per day)
+        if (debt >= 2 && weeklyInsights) {
+          const todayStr = new Date().toDateString();
+          const lastPushDay = await AsyncStorage.getItem('sleepDebtPushDate');
+          if (lastPushDay !== todayStr) {
+            const Notifications = await import('expo-notifications');
+            const { status } = await Notifications.getPermissionsAsync();
+            if (status === 'granted') {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title:
+                    debt >= 5
+                      ? 'Severe Sleep Deprivation Alert'
+                      : 'Moderate Sleep Debt Alert',
+                  body: `Your 7-day sleep debt is ${debt}h. Open SOMNiA for your recovery steps.`,
+                },
+                trigger: null,
+              });
+              await AsyncStorage.setItem('sleepDebtPushDate', todayStr);
+            }
+          }
+        }
+
+        // Push a notification on Sunday if Weekly Sleep Assessment is due today
+        const now = new Date();
+        if (now.getDay() === 0) {
+          const sundayStart = new Date(now);
+          sundayStart.setHours(0, 0, 0, 0);
+          const lastAssessStr = await AsyncStorage.getItem('lastWeeklyAssessmentDate');
+          const isDueToday =
+            !lastAssessStr || new Date(lastAssessStr).getTime() < sundayStart.getTime();
+          if (isDueToday) {
+            const todayStr = now.toDateString();
+            const lastAssessPush = await AsyncStorage.getItem('weeklyAssessmentPushDate');
+            if (lastAssessPush !== todayStr) {
+              const Notifications = await import('expo-notifications');
+              const { status } = await Notifications.getPermissionsAsync();
+              if (status === 'granted') {
+                await Notifications.scheduleNotificationAsync({
+                  content: {
+                    title: 'Weekly Sleep Assessment Due Today',
+                    body: 'Take 1 minute to complete your 6-question Weekly Sleep Assessment in Sleep Log.',
+                  },
+                  trigger: null,
+                });
+                await AsyncStorage.setItem('weeklyAssessmentPushDate', todayStr);
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore network errors
+      }
+    };
+    evaluateSleepDebtAlert();
+  }, []);
+
+  const handleAcknowledgeTemplate = async (templateLabel: string) => {
+    const nowStr = new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    await AsyncStorage.setItem(
+      'sleepDebtAlertAck',
+      JSON.stringify({ response: templateLabel, time: nowStr })
+    );
+    setDebtAlert((prev) => ({
+      ...prev,
+      ackResponse: templateLabel,
+      ackTime: nowStr,
+    }));
+
+    if (templateLabel === 'Schedule 20m Nap') {
+      try {
+        const saved = await AsyncStorage.getItem('academicScheduleBlocks');
+        const list: any[] = saved ? JSON.parse(saved) : [];
+        const todayStr = new Date().toDateString();
+        const alreadyExists =
+          Array.isArray(list) &&
+          list.some((b) => b.dateStr === todayStr && b.title === '20m Power Nap');
+
+        if (alreadyExists) {
+          Alert.alert(
+            'Already Scheduled',
+            'A 20m Power Nap is already scheduled for today in your Scheduler.'
+          );
+          return;
+        }
+
+        const napBlock = {
+          id: Date.now().toString(),
+          title: '20m Power Nap',
+          type: 'Other',
+          dateStr: todayStr,
+          startTimeStr: '1:00 PM',
+          endTimeStr: '1:20 PM',
+          period: 'Afternoon',
+          intensity: 'Light',
+          repeat: 'Does not repeat',
+          notes: 'Scheduled from Sleep Debt Wellness Alert',
+        };
+        await AsyncStorage.setItem(
+          'academicScheduleBlocks',
+          JSON.stringify([...(Array.isArray(list) ? list : []), napBlock])
+        );
+        Alert.alert(
+          'Nap Scheduled',
+          'Added a 20m Power Nap (1:00 PM – 1:20 PM) to today’s Scheduler.'
+        );
+      } catch {
+        // ignore storage errors
+      }
+    } else if (templateLabel === 'Adjust Bedtime') {
+      router.push('/sleepGoals');
+    }
+  };
 
   const [permGranted, setPermGranted] = useState(false);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
@@ -205,7 +418,7 @@ export default function NotificationsScreen() {
         setBedtimeReminder(parsed.bedtimeReminder ?? true);
         setRecoveryTips(parsed.recoveryTips ?? true);
         setSyncReminder(parsed.syncReminder ?? false);
-        setWeeklyInsights(parsed.weeklyInsights ?? false);
+        setWeeklyInsights(parsed.weeklyInsights ?? true);
       }
     } catch (e) {
       console.error('Failed to load notification settings', e);
@@ -870,6 +1083,149 @@ export default function NotificationsScreen() {
         contentContainerStyle={styles.scrollContainer}
         showsVerticalScrollIndicator={false}
       >
+        {/* Module 4: Low-Latency Wellness Alert & Direct Recovery Engine */}
+        {(() => {
+          const tier =
+            debtAlert.debtHours >= 5
+              ? 'Severe'
+              : debtAlert.debtHours >= 2
+              ? 'Moderate'
+              : 'Low';
+          const tierColor =
+            tier === 'Severe' ? '#f87171' : tier === 'Moderate' ? '#fbbf24' : '#34d399';
+          const tierBg =
+            tier === 'Severe'
+              ? 'rgba(239, 68, 68, 0.16)'
+              : tier === 'Moderate'
+              ? 'rgba(245, 158, 11, 0.16)'
+              : 'rgba(16, 185, 129, 0.16)';
+
+          const recoverySteps =
+            tier === 'Severe'
+              ? [
+                  '1. Go to bed 45 minutes earlier tonight to begin clearing sleep debt.',
+                  '2. Take a 20-minute power nap before 2:00 PM if feeling drowsy.',
+                  '3. Avoid caffeine after 2:00 PM and dim screens 1 hour before sleep.',
+                ]
+              : tier === 'Moderate'
+              ? [
+                  '1. Aim for 30 minutes of extra rest tonight.',
+                  '2. Keep a consistent wake-up time tomorrow morning.',
+                ]
+              : [
+                  '1. Your sleep debt is low — maintain your current bedtime routine.',
+                ];
+
+          return (
+            <View
+              style={[
+                styles.card,
+                {
+                  borderWidth: 1,
+                  borderColor:
+                    tier === 'Severe'
+                      ? 'rgba(248, 113, 113, 0.45)'
+                      : 'rgba(139, 92, 246, 0.35)',
+                  marginBottom: 14,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 6,
+                }}
+              >
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '800' }}>
+                  Sleep Debt Wellness Alert
+                </Text>
+                <View
+                  style={{
+                    backgroundColor: tierBg,
+                    paddingHorizontal: 10,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                  }}
+                >
+                  <Text style={{ color: tierColor, fontSize: 11, fontWeight: '700' }}>
+                    {tier} ({debtAlert.debtHours}h)
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={{ color: '#34d399', fontSize: 11, fontWeight: '600', marginBottom: 10 }}>
+                Alert evaluated in {debtAlert.latencyMs}ms (≤ 2s SLA)
+              </Text>
+
+              <Text style={{ color: '#e2e8f0', fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+                Direct Recovery Steps:
+              </Text>
+              {recoverySteps.map((step, i) => (
+                <Text
+                  key={i}
+                  style={{ color: '#cbd5e1', fontSize: 12, lineHeight: 18, marginBottom: 3 }}
+                >
+                  {step}
+                </Text>
+              ))}
+
+              <Text
+                style={{
+                  color: '#94a3b8',
+                  fontSize: 11,
+                  fontWeight: '600',
+                  marginTop: 10,
+                  marginBottom: 8,
+                }}
+              >
+                Quick Response Template:
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {[
+                  'Acknowledge & Rest Early',
+                  'Schedule 20m Nap',
+                  'Adjust Bedtime',
+                ].map((tpl) => {
+                  const selected = debtAlert.ackResponse === tpl;
+                  return (
+                    <TouchableOpacity
+                      key={tpl}
+                      onPress={() => handleAcknowledgeTemplate(tpl)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 999,
+                        backgroundColor: selected
+                          ? 'rgba(139, 92, 246, 0.25)'
+                          : 'rgba(255,255,255,0.06)',
+                        borderWidth: 1,
+                        borderColor: selected ? '#8b5cf6' : 'rgba(255,255,255,0.12)',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: selected ? '#fff' : '#cbd5e1',
+                          fontSize: 11,
+                          fontWeight: selected ? '700' : '600',
+                        }}
+                      >
+                        {tpl}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {debtAlert.ackResponse && (
+                <Text style={{ color: '#a78bfa', fontSize: 11, marginTop: 8 }}>
+                  ✓ Logged "{debtAlert.ackResponse}" at {debtAlert.ackTime}
+                </Text>
+              )}
+            </View>
+          );
+        })()}
         {visibleNotifications.length > 0 ? (
           visibleNotifications.map((item) => {
             const isExpanded = expandedIds.includes(item.id);
@@ -1055,15 +1411,15 @@ export default function NotificationsScreen() {
 
               <View style={styles.modalDivider} />
 
-              {/* 5. Weekly Insights */}
+              {/* 5. Sleep Debt Wellness Alert */}
               <View style={styles.settingRow}>
                 <View style={[styles.modalIconContainer, { backgroundColor: 'rgba(255, 140, 66, 0.15)' }]}>
-                  <Ionicons name="stats-chart" size={22} color="#ff8c42" />
+                  <Ionicons name="warning" size={22} color="#ff8c42" />
                 </View>
                 <View style={styles.textContainer}>
-                  <Text style={styles.settingTitle}>Weekly Insights</Text>
+                  <Text style={styles.settingTitle}>Sleep Debt Wellness Alert</Text>
                   <Text style={styles.settingDesc}>
-                    Summary report every Sunday morning at 9:00 AM.
+                    Push alert when 7-day sleep debt reaches Moderate or Severe levels.
                   </Text>
                 </View>
                 <Switch

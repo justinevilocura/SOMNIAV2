@@ -361,7 +361,30 @@ export default function Home() {
           const hours = Math.floor(totalMinutes / 60);
           const minutes = totalMinutes % 60;
           const formattedSleep = `${hours} hour${hours !== 1 ? 's' : ''} and ${minutes} minute${minutes !== 1 ? 's' : ''}`;
-          setTotalSleepHours(formattedSleep);
+          const latestEnd = new Date(
+            nightSessions[0]?.endTime || nightSessions[0]?.startTime || 0
+          );
+          const isSleepToday =
+            !isNaN(latestEnd.getTime()) &&
+            latestEnd.toDateString() === new Date().toDateString();
+
+          if (!isSleepToday) {
+            setTotalSleepHours('0 hours and 0 minutes');
+            setSleepStageBreakdown({
+              hasData: false,
+              bedtimeStr: '',
+              wakeTimeStr: '',
+              totalSleepFormatted: '0 hours and 0 minutes',
+              totalSleepMs: 0,
+              deepMs: 0,
+              remMs: 0,
+              lightMs: 0,
+              awakeMs: 0,
+              wakeUpCount: 0,
+            });
+          } else {
+            setTotalSleepHours(formattedSleep);
+          }
 
           // Compute Bedtime and Wake-up time string
           const validStarts = nightSessions
@@ -435,7 +458,8 @@ export default function Home() {
             awakeMs = Math.round(totalSleepMs * 0.04);
           }
 
-          setSleepStageBreakdown({
+          if (isSleepToday) {
+            setSleepStageBreakdown({
             hasData: totalSleepMs > 0,
             bedtimeStr,
             wakeTimeStr,
@@ -447,6 +471,7 @@ export default function Home() {
             awakeMs,
             wakeUpCount,
           });
+          }
 
           // Cache latest wearable telemetry for sleep reports and analytics
           try {
@@ -647,16 +672,16 @@ export default function Home() {
   const rawAwakePct = sleepStageBreakdown.hasData ? Math.round((sleepStageBreakdown.awakeMs / totalStageMs) * 100) : 4;
 
   // Realistic clinical awake representation (at least 3% natural micro-arousals so efficiency is never an artificial 100%)
-  const awakePct = sleepStageBreakdown.hasData ? Math.max(3, rawAwakePct) : 4;
+  const awakePct = sleepStageBreakdown.hasData ? Math.max(3, rawAwakePct) : 0;
   const stageRemaining = 100 - awakePct;
   const rawSleepTotal = (rawDeepPct + rawRemPct + rawLightPct) || 1;
-  const deepPct = Math.round((rawDeepPct / rawSleepTotal) * stageRemaining);
-  const remPct = Math.round((rawRemPct / rawSleepTotal) * stageRemaining);
-  const lightPct = Math.max(0, 100 - awakePct - deepPct - remPct);
-  const efficiencyPct = Math.min(97, Math.max(50, 100 - awakePct));
-  const timingDisplay = (sleepStageBreakdown.bedtimeStr && sleepStageBreakdown.wakeTimeStr)
+  const deepPct = sleepStageBreakdown.hasData ? Math.round((rawDeepPct / rawSleepTotal) * stageRemaining) : 0;
+  const remPct = sleepStageBreakdown.hasData ? Math.round((rawRemPct / rawSleepTotal) * stageRemaining) : 0;
+  const lightPct = sleepStageBreakdown.hasData ? Math.max(0, 100 - awakePct - deepPct - remPct) : 0;
+  const efficiencyPct = sleepStageBreakdown.hasData ? Math.min(97, Math.max(50, 100 - awakePct)) : 0;
+  const timingDisplay = (sleepStageBreakdown.hasData && sleepStageBreakdown.bedtimeStr && sleepStageBreakdown.wakeTimeStr)
     ? `${sleepStageBreakdown.bedtimeStr} → ${sleepStageBreakdown.wakeTimeStr}`
-    : '3:33 AM → 3:51 PM';
+    : '--:-- → --:--';
 
   const formatStageDuration = (ms: number, pct: number) => {
     if (ms > 0) {
@@ -857,10 +882,12 @@ export default function Home() {
                 <View style={[dashStyles.iconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.2)' }]}>
                   <Ionicons name="walk-outline" size={20} color="#10b981" />
                 </View>
-                <Text style={[dashStyles.cardValue, { color: '#10b981', fontSize: 24 }]} numberOfLines={1}>
-                  {totalSteps.toLocaleString()}
+                <Text style={[dashStyles.cardValue, { color: '#10b981', fontSize: totalSteps > 0 ? 24 : 22 }]} numberOfLines={1}>
+                  {totalSteps > 0 ? totalSteps.toLocaleString() : 'None'}
                 </Text>
-                <Text style={dashStyles.cardLabel}>latest total steps</Text>
+                <Text style={dashStyles.cardLabel}>
+                  {totalSteps > 0 ? 'latest total steps' : 'No record of steps for today'}
+                </Text>
               </View>
 
               {/* Card 3: Sleep Hours */}
@@ -868,10 +895,26 @@ export default function Home() {
                 <View style={[dashStyles.iconCircle, { backgroundColor: 'rgba(99, 102, 241, 0.2)' }]}>
                   <Ionicons name="moon-outline" size={20} color="#818cf8" />
                 </View>
-                <Text style={[dashStyles.cardValue, { color: '#818cf8', fontSize: 14 }]} numberOfLines={2}>
-                  {totalSleepHours}
+                <Text
+                  style={[
+                    dashStyles.cardValue,
+                    {
+                      color: '#818cf8',
+                      fontSize:
+                        totalSleepHours && !totalSleepHours.startsWith('0 hours and 0') ? 14 : 22,
+                    },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {totalSleepHours && !totalSleepHours.startsWith('0 hours and 0')
+                    ? totalSleepHours
+                    : 'None'}
                 </Text>
-                <Text style={dashStyles.cardLabel}>Latest Sleep Hours</Text>
+                <Text style={dashStyles.cardLabel}>
+                  {totalSleepHours && !totalSleepHours.startsWith('0 hours and 0')
+                    ? 'Latest Sleep Hours'
+                    : 'No record of sleep for today'}
+                </Text>
               </View>
 
               {/* Card 4: Heart Rate */}
@@ -886,9 +929,17 @@ export default function Home() {
                   <Ionicons name="heart-outline" size={20} color="#f43f5e" />
                 </View>
                 <Text style={[dashStyles.cardValue, { color: '#f43f5e', fontSize: 22 }]} numberOfLines={1}>
-                  {latestHeartRate} <Text style={{ fontSize: 13, fontWeight: '700' }}>BPM</Text>
+                  {latestHeartRate > 0 ? (
+                    <>
+                      {latestHeartRate} <Text style={{ fontSize: 13, fontWeight: '700' }}>BPM</Text>
+                    </>
+                  ) : (
+                    'None'
+                  )}
                 </Text>
-                <Text style={dashStyles.cardLabel}>latest avg BPM</Text>
+                <Text style={dashStyles.cardLabel}>
+                  {latestHeartRate > 0 ? 'latest avg BPM' : 'No record of BPM for today'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

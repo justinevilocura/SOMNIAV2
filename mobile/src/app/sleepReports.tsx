@@ -155,9 +155,17 @@ export default function SleepReports() {
                 );
                 if (!existing) {
                   const bTime = l.bedtime ? new Date(l.bedtime) : new Date(sDate);
-                  const wTime = l.wakeTime
+                  let wTime = l.wakeTime
                     ? new Date(l.wakeTime)
                     : new Date(bTime.getTime() + (l.totalDurationMinutes || 450) * 60000);
+                  // Ensure manual log is attributed to the logged date (sDate) if wakeTime crosses into tomorrow
+                  const loggedDay = new Date(sDate);
+                  if (wTime.toDateString() !== loggedDay.toDateString() && wTime > loggedDay) {
+                    const durMs = (l.totalDurationMinutes || 450) * 60000;
+                    wTime = new Date(loggedDay);
+                    wTime.setHours(8, 0, 0, 0);
+                    bTime.setTime(wTime.getTime() - durMs);
+                  }
                   const stages: any[] = [];
                   if (l.deepSleep) {
                     const match = l.deepSleep.match(/(\d+)h\s*(\d+)?m?/);
