@@ -22,6 +22,7 @@ const AI = ({ onPredictionSuccess }) => {
   const [message, setMessage] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [showTechDetails, setShowTechDetails] = useState(false);
+  const [insufficientModalOpen, setInsufficientModalOpen] = useState(false);
 
   useEffect(() => {
     if (!backendUrl) return;
@@ -76,6 +77,10 @@ const AI = ({ onPredictionSuccess }) => {
 
   // POST → call AI, save to DB, return fresh score
   const runPrediction = async () => {
+    if (nightsWithData < selectedDays) {
+      setInsufficientModalOpen(true);
+      return;
+    }
     if (!backendUrl) return;
 
     try {
@@ -364,6 +369,27 @@ const AI = ({ onPredictionSuccess }) => {
             This is an estimate from your wearable data, not a medical diagnosis. If poor sleep is
             affecting your days, talk to a doctor.
           </p>
+
+          {/* Insufficient Data Popup Modal */}
+          {insufficientModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
+              <div className="w-full max-w-sm bg-gray-900 border border-gray-800 rounded-2xl p-6 text-center shadow-2xl">
+                <ExclamationTriangleIcon className="w-10 h-10 text-amber-400 mx-auto mb-3" />
+                <h3 className="text-lg font-semibold text-white mb-2">Insufficient Data</h3>
+                <p className="text-sm text-gray-300 leading-relaxed mb-5">
+                  You need {selectedDays} nights of sleep data for a {selectedDays}-day analysis.
+                  Currently you have {nightsWithData} of {selectedDays} nights.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setInsufficientModalOpen(false)}
+                  className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition cursor-pointer"
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </motion.div>
     </div>
