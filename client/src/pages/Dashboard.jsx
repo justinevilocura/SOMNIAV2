@@ -1794,7 +1794,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                       {day.dateLabel}
                     </div>
                     <div className="text-[10px] text-gray-400">
-                      {day.lastPercent}%
+                      {day.lastRisk !== null ? `${day.lastPercent}%` : '–'}
                     </div>
                   </div>
                   );
@@ -1822,13 +1822,13 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                     <tr key={day.key} className="border-t border-gray-800/40">
                       <td className="py-1.5">{day.dateLabel}</td>
                       <td className="py-1.5">
-                        {day.avgRisk.toFixed(3)}
+                        {day.avgRisk !== null ? day.avgRisk.toFixed(3) : '–'}
                       </td>
                       <td className="py-1.5">
-                        {day.lastRisk.toFixed(3)}
+                        {day.lastRisk !== null ? day.lastRisk.toFixed(3) : '–'}
                       </td>
                       <td className="py-1.5 text-right">
-                        {day.lastPercent}%
+                        {day.lastRisk !== null ? `${day.lastPercent}%` : '–'}
                       </td>
                     </tr>
                   ))}
