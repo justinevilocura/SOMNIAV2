@@ -130,7 +130,7 @@ const HeartRate = () => {
       </div>
 
       <div className="mt-4">
-        <div className="text-gray-400 text-xs sm:text-sm mb-1">Latest Heart Rate</div>
+        <div className="text-gray-400 text-xs sm:text-sm mb-1">Latest Avg Heart Rate</div>
         <div className="text-2xl sm:text-3xl text-white font-light">
           {heartRateData.latestHeartRate} bpm
         </div>

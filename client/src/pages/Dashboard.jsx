@@ -554,12 +554,54 @@ const SleepHistoryView = () => {
         </div>
 
         {/* Weekly Pattern Visualization (Sun–Sat bars) */}
+        {(() => {
+          const getAgeBaseline = (age, birthdate) => {
+            let ageMonths = 25 * 12;
+            let ageYears = 25;
+            if (typeof age === 'number' && age > 0) {
+              ageYears = age;
+              ageMonths = age * 12;
+            } else if (birthdate) {
+              const birth = new Date(birthdate);
+              if (!isNaN(birth.getTime())) {
+                const now = new Date();
+                ageMonths = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+                ageYears = ageMonths / 12;
+              }
+            }
+            if (ageMonths <= 3) return { target: 15.5, range: '14–17 hrs' };
+            if (ageMonths <= 12) return { target: 14, range: '12–16 hrs' };
+            if (ageYears <= 2) return { target: 12.5, range: '11–14 hrs' };
+            if (ageYears <= 5) return { target: 11.5, range: '10–13 hrs' };
+            if (ageYears <= 12) return { target: 10.5, range: '9–12 hrs' };
+            if (ageYears <= 17) return { target: 9, range: '8–10 hrs' };
+            if (ageYears <= 64) return { target: 8, range: '7–9 hrs' };
+            return { target: 7.5, range: '7–8 hrs' };
+          };
+
+          const { userData: ctxUser } = useContext(AppContext) || {};
+          const baseline = getAgeBaseline(ctxUser?.age, ctxUser?.birthdate);
+          const targetSleepHours = baseline.target;
+          const recommendedRange = baseline.range;
+          const tHrs = Math.floor(targetSleepHours);
+          const tMins = Math.round((targetSleepHours - tHrs) * 60);
+          const targetLabel = tMins > 0 ? `${tHrs}.${tMins.toString().padStart(2, '0')}h` : `${tHrs}h`;
+
+          const barValues = (filteredPattern || []).map((d) => (d.duration ? Math.round(d.duration * 10) / 10 : 0));
+          const rawMax = Math.max(...barValues, targetSleepHours, 8);
+          const yMax = Math.ceil(rawMax / 2) * 2;
+          const step = yMax >= 12 ? 4 : 2;
+          const yTicks = [];
+          for (let t = 0; t <= yMax; t += step) yTicks.push(t);
+          if (yTicks[yTicks.length - 1] !== yMax) yTicks.push(yMax);
+
+          return (
         <div className="bg-gray-800/50 border border-gray-700/60 rounded-2xl p-5 sm:p-6 shadow-lg">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
             <div>
-              <h3 className="text-lg text-white font-medium">Weekly Sleep Pattern</h3>
+              <h3 className="text-lg text-white font-medium">7-Day Sleep Summary</h3>
               <p className="text-xs text-gray-400 mt-0.5">
-                Hours slept per night (Recommended: 7–9 hrs) • {weekRangeLabel}
+                Hours slept per night (Recommended: {recommendedRange}) • {weekRangeLabel}
               </p>
             </div>
             <div className="flex flex-col items-start sm:items-end gap-2 text-xs">
@@ -573,7 +615,7 @@ const SleepHistoryView = () => {
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
-                  This Week
+                  Last 7 days
                 </button>
                 <button
                   type="button"
@@ -584,7 +626,7 @@ const SleepHistoryView = () => {
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
-                  Last Week
+                  Previous 7 days
                 </button>
               </div>
               <div className="flex items-center gap-4">
@@ -594,7 +636,7 @@ const SleepHistoryView = () => {
                 </span>
                 <span className="flex items-center gap-1.5 text-emerald-400">
                   <span className="w-4 border-t-2 border-dashed border-emerald-400 inline-block" />
-                  8h Target Goal
+                  {targetLabel} Target Goal
                 </span>
               </div>
             </div>
@@ -626,8 +668,8 @@ const SleepHistoryView = () => {
                     fontSize={12}
                     tickLine={false}
                     axisLine={{ stroke: '#4B5563' }}
-                    domain={[0, 10]}
-                    ticks={[0, 2, 4, 6, 8, 10]}
+                    domain={[0, yMax]}
+                    ticks={yTicks}
                     unit="h"
                   />
                   <Tooltip
@@ -648,14 +690,14 @@ const SleepHistoryView = () => {
                       return null;
                     }}
                   />
-                  {/* 8-Hour Recommended Reference Line */}
+                  {/* Age-Based Recommended Reference Line */}
                   <ReferenceLine
-                    y={8}
+                    y={targetSleepHours}
                     stroke="#10B981"
                     strokeDasharray="4 4"
                     strokeWidth={1.5}
                     label={{
-                      value: '8h Target',
+                      value: `${targetLabel} Target`,
                       position: 'insideTopRight',
                       fill: '#10B981',
                       fontSize: 11,
@@ -676,6 +718,8 @@ const SleepHistoryView = () => {
             </div>
           )}
         </div>
+          );
+        })()}
 
         {/* Recent Sessions */}
         {sleepHistory.recentSessions.length > 0 && (
