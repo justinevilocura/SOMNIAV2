@@ -1727,7 +1727,8 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
             {weekFilter === 'thisWeek' ? 'Your risk this week' : 'Your risk last week'}
           </h3>
           <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5">
-            {weekRangeLabel} · Showing {filteredHistory.length} day{filteredHistory.length !== 1 ? 's' : ''} · Bar uses the latest risk per day
+            {weekRangeLabel} · Showing {filteredHistory.length} days ·{' '}
+            {filteredHistory.filter((d) => d.lastRisk !== null).length} with predictions · Bar uses the latest risk per day
           </p>
         </div>
         <div className="inline-flex bg-gray-800/80 border border-gray-700/60 rounded-lg p-1 text-xs self-start sm:self-auto">
@@ -1811,6 +1812,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                   <th className="py-1">Date</th>
                   <th className="py-1">Avg risk (0–1)</th>
                   <th className="py-1">Latest risk (0–1)</th>
+                  <th className="py-1">Level</th>
                   <th className="py-1 text-right">% (latest)</th>
                 </tr>
               </thead>
@@ -1826,6 +1828,22 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                       </td>
                       <td className="py-1.5">
                         {day.lastRisk !== null ? day.lastRisk.toFixed(3) : '–'}
+                      </td>
+                      <td className="py-1.5">
+                        {day.lastRisk !== null ? (() => {
+                          const cat = day.lastPercent < 33 ? 'Low' : day.lastPercent < 66 ? 'Moderate' : 'High';
+                          const cls =
+                            cat === 'Low'
+                              ? 'bg-emerald-500/20 text-emerald-400'
+                              : cat === 'Moderate'
+                              ? 'bg-amber-500/20 text-amber-400'
+                              : 'bg-rose-500/20 text-rose-400';
+                          return (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${cls}`}>
+                              {cat}
+                            </span>
+                          );
+                        })() : '–'}
                       </td>
                       <td className="py-1.5 text-right">
                         {day.lastRisk !== null ? `${day.lastPercent}%` : '–'}
