@@ -272,7 +272,7 @@ const AI = ({ onPredictionSuccess }) => {
                   </div>
 
                   <p className="text-xs text-gray-300 text-center mt-4 leading-relaxed">
-                    Based on your last {analysisDays} nights of wearable data, the model estimates a{" "}
+                    Based on your last {selectedDays} nights of wearable data, the model estimates a{" "}
                     {category.toLowerCase()} chance of insomnia right now.
                   </p>
                   <p className="text-[11px] text-gray-500 mt-2">
