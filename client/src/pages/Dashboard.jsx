@@ -1786,7 +1786,8 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                       {day.lastPercent}%
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
