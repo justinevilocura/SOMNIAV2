@@ -224,41 +224,63 @@ const AI = ({ onPredictionSuccess }) => {
               </div>
             )}
 
-            {status === "ok" && risk !== null && !isLoading && (
-              <>
-                <div className="flex flex-col items-center">
-                  <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">
-                    Current Risk
+            {status === "ok" && risk !== null && !isLoading && (() => {
+              const pct = riskPercent ?? Math.round(risk * 100);
+              const category = pct < 33 ? "Low" : pct < 66 ? "Moderate" : "High";
+              const badgeCls =
+                category === "Low"
+                  ? "bg-emerald-500/20 text-emerald-400"
+                  : category === "Moderate"
+                  ? "bg-amber-500/20 text-amber-400"
+                  : "bg-rose-500/20 text-rose-400";
+              const dotPos = Math.min(97, Math.max(3, pct));
+              return (
+                <div className="w-full max-w-md mx-auto bg-gray-950/50 border border-gray-800 rounded-2xl p-5 flex flex-col items-center">
+                  <p className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">
+                    LAST PREDICTION{lastUpdated ? ` · ${new Date(lastUpdated).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()}` : ""}
                   </p>
+                  <span className="text-5xl font-bold text-white my-1">{pct}%</span>
+                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badgeCls}`}>
+                    {category} risk
+                  </span>
 
-                  {/* Big % display + raw score below */}
-                  <div className="inline-flex flex-col items-center gap-1">
-                    {riskPercent !== null && (
-                      <span className="text-4xl sm:text-5xl font-semibold text-white">
-                        {riskPercent}%
-                      </span>
-                    )}
-                    <span className="text-xs sm:text-sm text-gray-400">
-                      Raw score:{" "}
-                      <span className="font-mono text-gray-200">
-                        {risk.toFixed(3)}
-                      </span>{" "}
-                      (0.000 – 1.000)
-                    </span>
+                  {/* 3-Segment Risk Scale */}
+                  <div className="w-full mt-5 relative">
+                    <div className="grid grid-cols-3 gap-1.5 h-2 rounded-full overflow-hidden">
+                      <div className="bg-teal-400 rounded-full" />
+                      <div className="bg-amber-400 rounded-full" />
+                      <div className="bg-rose-400 rounded-full" />
+                    </div>
+                    <div
+                      className="w-3.5 h-3.5 rounded-full bg-white border-2 border-gray-950 absolute -top-0.5 -ml-1.5 shadow"
+                      style={{ left: `${dotPos}%` }}
+                    />
+                    <div className="grid grid-cols-3 text-center mt-2.5 text-[11px]">
+                      <div>
+                        <p className="text-gray-300 font-medium">Low</p>
+                        <p className="text-gray-500 text-[10px]">0–33%</p>
+                      </div>
+                      <div>
+                        <p className="text-gray-300 font-medium">Moderate</p>
+                        <p className="text-gray-500 text-[10px]">33–66%</p>
+                      </div>
+                      <div>
+                        <p className="text-gray-300 font-medium">High</p>
+                        <p className="text-gray-500 text-[10px]">66–100%</p>
+                      </div>
+                    </div>
                   </div>
 
-                  <p className="text-[11px] sm:text-xs text-gray-500 mt-2">
-                    0.000 = very low risk · 1.000 = very high risk
+                  <p className="text-xs text-gray-300 text-center mt-4 leading-relaxed">
+                    Based on your last {analysisDays} nights of wearable data, the model estimates a{" "}
+                    {category.toLowerCase()} chance of insomnia right now.
+                  </p>
+                  <p className="text-[11px] text-gray-500 mt-2">
+                    Latest raw score {risk.toFixed(3)} (0–1)
                   </p>
                 </div>
-
-                {message && (
-                  <p className="text-xs sm:text-sm text-gray-300 max-w-md">
-                    {message}
-                  </p>
-                )}
-              </>
-            )}
+              );
+            })()}
 
             {status === "no-data" && !isLoading && (
               <div className="flex flex-col items-center gap-2 max-w-md">

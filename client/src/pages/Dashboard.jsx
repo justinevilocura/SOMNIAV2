@@ -87,7 +87,7 @@ const AIModelStatus = () => (
 /* ------------------------- SLEEP HISTORY VIEW ------------------------- */
 
 const SleepHistoryView = () => {
-  const { backendUrl } = useContext(AppContext);
+  const { backendUrl, userData: statsUser } = useContext(AppContext);
   const [weekFilter, setWeekFilter] = useState('thisWeek'); // 'thisWeek' | 'lastWeek'
   const [sleepHistory, setSleepHistory] = useState({
     averageSleepTime: 0,
@@ -801,7 +801,7 @@ const SleepHistoryView = () => {
 /* ------------------------- STATISTICS VIEW ------------------------- */
 
 const StatisticsView = () => {
-  const { backendUrl } = useContext(AppContext);
+  const { backendUrl, userData: statsUser } = useContext(AppContext);
   const [statistics, setStatistics] = useState({
     weekly: {
       averageSleepScore: 0,
@@ -1070,7 +1070,6 @@ const StatisticsView = () => {
         sleepDurations.reduce((acc, d) => acc + Math.abs(d - meanDur), 0) / sleepDurations.length;
       return Math.max(30, Math.min(100, Math.round(100 - avgDev * 15)));
     })();
-    const { userData: statsUser } = useContext(AppContext) || {};
     const getTargetByAge = (age, birthdate) => {
       let ageMonths = 25 * 12;
       let ageYears = 25;
@@ -1531,7 +1530,7 @@ const StatisticsView = () => {
 /* ------------------------- INSOMNIA RISK HISTORY ------------------------- */
 
 const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
-  const { backendUrl } = useContext(AppContext);
+  const { backendUrl, userData: statsUser } = useContext(AppContext);
   const [history, setHistory] = useState([]);
   const [weekFilter, setWeekFilter] = useState('thisWeek'); // 'thisWeek' | 'lastWeek'
   const [loading, setLoading] = useState(true);
