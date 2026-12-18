@@ -268,26 +268,45 @@ const SleepSession = () => {
         <div className="text-gray-400 text-xs sm:text-sm mb-1">
           Latest Sleep Session Duration
         </div>
-        <div className="text-2xl sm:text-3xl text-white font-light">
-          {formatSleepDuration(sleepData.latestSessionMinutes)}
-        </div>
-        {sleepData.trendLabel && (
-          <div className="text-xs sm:text-sm text-gray-400 mt-1">
-            {sleepData.trendLabel}
-          </div>
-        )}
-        {sleepData.sessionStartTime && (
-          <div className="text-[11px] sm:text-xs text-gray-500 mt-2">
-            Start:{' '}
-            {sleepData.sessionStartTime.toLocaleDateString('en-US', { 
-              month: 'short', 
-              day: 'numeric',
-              hour: 'numeric',
-              minute: '2-digit',
-              hour12: true
-            })}
-          </div>
-        )}
+        {(() => {
+          const isToday =
+            sleepData.sessionEndTime &&
+            new Date(sleepData.sessionEndTime).toDateString() === new Date().toDateString();
+          if (!isToday) {
+            return (
+              <>
+                <div className="text-2xl sm:text-3xl text-white font-light">0h</div>
+                <div className="text-xs sm:text-sm text-gray-400 mt-1">
+                  No sleep recorded today
+                </div>
+              </>
+            );
+          }
+          return (
+            <>
+              <div className="text-2xl sm:text-3xl text-white font-light">
+                {formatSleepDuration(sleepData.latestSessionMinutes)}
+              </div>
+              {sleepData.trendLabel && (
+                <div className="text-xs sm:text-sm text-gray-400 mt-1">
+                  {sleepData.trendLabel}
+                </div>
+              )}
+              {sleepData.sessionStartTime && (
+                <div className="text-[11px] sm:text-xs text-gray-500 mt-2">
+                  Start:{' '}
+                  {sleepData.sessionStartTime.toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    hour12: true,
+                  })}
+                </div>
+              )}
+            </>
+          );
+        })()}
         {sleepData.sessionEndTime && (
           <div className="text-[11px] sm:text-xs text-gray-500 mt-1">
             End:{' '}
