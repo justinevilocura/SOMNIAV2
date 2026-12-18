@@ -1639,18 +1639,30 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
     windowEnd.setDate(now.getDate() - offset);
     windowEnd.setHours(23, 59, 59, 999);
 
-    const startKey = toLocalDateKey(windowStart);
-    const endKey = toLocalDateKey(windowEnd);
-
-    const filtered = history.filter(
-      (day) => day.key >= startKey && day.key <= endKey
-    );
+    const byKey = new Map(history.map((d) => [d.key, d]));
+    const full7Days = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(windowStart);
+      d.setDate(windowStart.getDate() + i);
+      const key = toLocalDateKey(d);
+      const existing = byKey.get(key);
+      full7Days.push(
+        existing || {
+          key,
+          dateLabel: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          avgRisk: null,
+          lastRisk: null,
+          lastPercent: 0,
+          hasPrediction: false,
+        }
+      );
+    }
 
     const fmt = (d) =>
       d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
     return {
-      filteredHistory: filtered,
+      filteredHistory: full7Days,
       weekRangeLabel: `${fmt(windowStart)} – ${fmt(windowEnd)}`,
     };
   }, [history, weekFilter]);
@@ -1768,7 +1780,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                       key={day.key}
                       className="flex-1 flex flex-col items-center"
                     >
-                      <div className="relative w-6 sm:w-8 h-full flex items-end justify-center">
+                      <div className="relative w-6 sm:w-8 h-24 flex items-end justify-center">
                         {day.lastPercent > 0 && (
                           <div
                             className={`w-full rounded-t-md ${barBg} transition-all duration-300`}
