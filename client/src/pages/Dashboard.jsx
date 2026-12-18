@@ -528,7 +528,14 @@ const SleepHistoryView = () => {
           <div className="bg-gray-800/50 p-4 rounded-xl">
             <div className="text-sm text-gray-400">Average Sleep Time</div>
             <div className="text-xl text-white mt-1">
-              {formatSleepTime(weekAverageSleepTime)}
+              {(() => {
+                const validDays = (filteredPattern || []).filter((d) => d.duration > 0);
+                const avgHrs =
+                  validDays.length > 0
+                    ? validDays.reduce((acc, d) => acc + d.duration, 0) / validDays.length
+                    : weekAverageSleepTime;
+                return formatSleepTime(avgHrs);
+              })()}
             </div>
             <div className="text-xs text-gray-500 mt-1">
               {weekFilter === 'thisWeek' ? 'This Week' : 'Last Week'} ({weekRangeLabel})
@@ -1044,10 +1051,54 @@ const StatisticsView = () => {
       sleepStartMinutes.push(mins);
     });
 
-    const avgDuration = totalDuration / sessions.length;
+    // Group durations by calendar day so multiple sessions on the same day match Mobile's daily Avg Duration
+    const dayTotalsMap = {};
+    sessions.forEach((s, idx) => {
+      const dKey = new Date(s.endTime || s.startTime).toDateString();
+      dayTotalsMap[dKey] = (dayTotalsMap[dKey] || 0) + (sleepDurations[idx] || 0);
+    });
+    const dailyDurations = Object.values(dayTotalsMap).filter((h) => h > 0);
+    const avgDuration =
+      dailyDurations.length > 0
+        ? dailyDurations.reduce((a, b) => a + b, 0) / dailyDurations.length
+        : totalDuration / sessions.length;
     const sleepScore = Math.round(totalQualityScore / sessions.length);
-    const consistency = calculateConsistency(sleepStartMinutes, sleepDurations);
-    const sleepDebt = Math.round((8 - avgDuration) * 10) / 10;
+    const consistency = (() => {
+      if (sleepDurations.length <= 1) return sleepDurations.length === 1 ? 100 : 0;
+      const meanDur = sleepDurations.reduce((a, b) => a + b, 0) / sleepDurations.length;
+      const avgDev =
+        sleepDurations.reduce((acc, d) => acc + Math.abs(d - meanDur), 0) / sleepDurations.length;
+      return Math.max(30, Math.min(100, Math.round(100 - avgDev * 15)));
+    })();
+    const { userData: statsUser } = useContext(AppContext) || {};
+    const getTargetByAge = (age, birthdate) => {
+      let ageMonths = 25 * 12;
+      let ageYears = 25;
+      if (typeof age === 'number' && age > 0) {
+        ageYears = age;
+        ageMonths = age * 12;
+      } else if (birthdate) {
+        const birth = new Date(birthdate);
+        if (!isNaN(birth.getTime())) {
+          const now = new Date();
+          ageMonths = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+          ageYears = ageMonths / 12;
+        }
+      }
+      if (ageMonths <= 3) return 15.5;
+      if (ageMonths <= 12) return 14;
+      if (ageYears <= 2) return 12.5;
+      if (ageYears <= 5) return 11.5;
+      if (ageYears <= 12) return 10.5;
+      if (ageYears <= 17) return 9;
+      if (ageYears <= 64) return 8;
+      return 7.5;
+    };
+    const userTarget = getTargetByAge(statsUser?.age, statsUser?.birthdate);
+    const sleepDebt =
+      dailyDurations.length > 0
+        ? Math.round(dailyDurations.reduce((acc, h) => acc + Math.max(0, userTarget - h), 0) * 10) / 10
+        : 0;
 
     return {
       averageSleepScore: sleepScore,
