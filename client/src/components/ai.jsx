@@ -21,6 +21,7 @@ const AI = ({ onPredictionSuccess }) => {
   const [status, setStatus] = useState("idle"); // idle | loading | ok | no-data | error
   const [message, setMessage] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [showTechDetails, setShowTechDetails] = useState(false);
 
   useEffect(() => {
     if (!backendUrl) return;
@@ -235,7 +236,7 @@ const AI = ({ onPredictionSuccess }) => {
                   : "bg-rose-500/20 text-rose-400";
               const dotPos = Math.min(97, Math.max(3, pct));
               return (
-                <div className="w-full max-w-md mx-auto bg-gray-950/50 border border-gray-800 rounded-2xl p-5 flex flex-col items-center">
+                <div className="w-full bg-gray-900/60 border border-gray-800 rounded-2xl p-6 flex flex-col items-center">
                   <p className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">
                     LAST PREDICTION{lastUpdated ? ` · ${new Date(lastUpdated).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()}` : ""}
                   </p>
@@ -271,12 +272,9 @@ const AI = ({ onPredictionSuccess }) => {
                     </div>
                   </div>
 
-                  <p className="text-xs text-gray-300 text-center mt-4 leading-relaxed">
+                  <p className="text-xs text-gray-300 text-center mt-4 leading-relaxed max-w-md">
                     Based on your last {selectedDays} nights of wearable data, the model estimates a{" "}
                     {category.toLowerCase()} chance of insomnia right now.
-                  </p>
-                  <p className="text-[11px] text-gray-500 mt-2">
-                    Latest raw score {risk.toFixed(3)} (0–1)
                   </p>
                 </div>
               );
@@ -341,6 +339,31 @@ const AI = ({ onPredictionSuccess }) => {
               {isLoading ? "Running prediction…" : "Run AI Prediction"}
             </button>
           </div>
+
+          {risk !== null && (
+            <div className="w-full mt-5 pt-4 border-t border-gray-800/80">
+              <button
+                type="button"
+                onClick={() => setShowTechDetails(!showTechDetails)}
+                className="w-full flex items-center justify-between text-xs text-gray-300 hover:text-white cursor-pointer"
+              >
+                <span>Technical details</span>
+                <span className="text-gray-400">
+                  Latest raw score {risk.toFixed(3)} (0–1) {showTechDetails ? "▴" : "▾"}
+                </span>
+              </button>
+              {showTechDetails && (
+                <p className="text-[11px] text-gray-500 mt-2 text-left">
+                  Model probability: {risk.toFixed(4)} • Analysis window: {selectedDays} days
+                </p>
+              )}
+            </div>
+          )}
+
+          <p className="text-[11px] text-gray-500 mt-4 text-center">
+            This is an estimate from your wearable data, not a medical diagnosis. If poor sleep is
+            affecting your days, talk to a doctor.
+          </p>
         </div>
       </motion.div>
     </div>
