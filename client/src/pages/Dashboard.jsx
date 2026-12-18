@@ -1713,7 +1713,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h3 className="text-sm sm:text-base text-white font-medium">
-            Insomnia Risk History (per day)
+            {weekFilter === 'thisWeek' ? 'Your risk this week' : 'Your risk last week'}
           </h3>
           <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5">
             {weekRangeLabel} · Showing {filteredHistory.length} day{filteredHistory.length !== 1 ? 's' : ''} · Bar uses the latest risk per day
@@ -1747,26 +1747,38 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
 
       {filteredHistory.length > 0 ? (
         <>
-          {/* Bar chart */}
+          {/* Bar chart with Moderate 33% threshold line */}
           <div className="overflow-x-auto">
             <div className="min-w-full sm:min-w-[520px]">
+              <div className="flex justify-end mb-1">
+                <span className="text-[11px] text-amber-400 font-medium">
+                  Moderate starts at 33%
+                </span>
+              </div>
+              <div className="border-b border-dashed border-amber-500/50 mb-3" />
               <div className="flex items-end gap-3 h-32">
-                {filteredHistory.map((day) => (
-                  <div
-                    key={day.key}
-                    className="flex-1 flex flex-col items-center"
-                  >
-                    <div className="relative w-5 sm:w-6 h-full flex items-end justify-center">
-                      <div className="w-full rounded-full bg-purple-500/60 hover:bg-purple-400 transition-all duration-300"
-                        style={{
-                          height: `${day.lastPercent}%`,
-                          boxShadow:
-                            day.lastPercent > 0
-                              ? '0 0 8px rgba(168,85,247,0.6)'
-                              : 'none',
-                        }}
-                      />
-                    </div>
+                {filteredHistory.map((day) => {
+                  const barBg =
+                    day.lastPercent >= 66
+                      ? 'bg-rose-400'
+                      : day.lastPercent >= 33
+                      ? 'bg-amber-400'
+                      : 'bg-teal-400';
+                  return (
+                    <div
+                      key={day.key}
+                      className="flex-1 flex flex-col items-center"
+                    >
+                      <div className="relative w-6 sm:w-8 h-full flex items-end justify-center">
+                        {day.lastPercent > 0 && (
+                          <div
+                            className={`w-full rounded-t-md ${barBg} transition-all duration-300`}
+                            style={{
+                              height: `${Math.max(8, day.lastPercent)}%`,
+                            }}
+                          />
+                        )}
+                      </div>
                     <div className="mt-2 text-[10px] sm:text-xs text-gray-300">
                       {day.dateLabel}
                     </div>
