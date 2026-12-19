@@ -243,7 +243,7 @@ const AI = ({ onPredictionSuccess }) => {
               return (
                 <div className="w-full bg-gray-900/60 border border-gray-800 rounded-2xl p-6 flex flex-col items-center">
                   <p className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">
-                    LAST PREDICTION{lastUpdated ? ` · ${new Date(lastUpdated).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()}` : ""}
+                    LAST PREDICTION{lastUpdated ? ` · ${new Date(lastUpdated).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()}` : ""} · {selectedDays} DAYS
                   </p>
                   <span className="text-5xl font-bold text-white my-1">{pct}%</span>
                   <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badgeCls}`}>
