@@ -293,12 +293,15 @@ export const getSleepHistory = async (req, res) => {
         date: { $gte: sixtyDaysAgo }
       }).sort({ date: -1 });
 
+      const toManilaDateStr = (dt) =>
+        new Date(dt).toLocaleDateString('en-US', { timeZone: 'Asia/Manila' });
+
       manualLogs.forEach((log) => {
         const logDay = new Date(log.date || log.bedtime);
         if (isNaN(logDay.getTime())) return;
-        const logDayStr = logDay.toDateString();
+        const logDayStr = toManilaDateStr(logDay);
         const exists = sleepSessions.some(
-          (s) => new Date(s.endTime || s.startTime).toDateString() === logDayStr
+          (s) => toManilaDateStr(s.endTime || s.startTime) === logDayStr
         );
         if (!exists && typeof log.totalDurationMinutes === 'number' && log.totalDurationMinutes > 0) {
           const endD = new Date(logDay);
