@@ -1810,6 +1810,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                 <tr className="text-left text-gray-500">
                   <th className="py-1">Date</th>
                   <th className="py-1">Days</th>
+                  <th className="py-1">Analysis Period</th>
                   <th className="py-1">Level</th>
                   <th className="py-1 text-right">% (latest)</th>
                 </tr>
@@ -1823,6 +1824,16 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                       <td className="py-1.5">{day.dateLabel}</td>
                       <td className="py-1.5 text-gray-300">
                         {day.lastRisk !== null ? `${day.days || 14} Days` : '–'}
+                      </td>
+                      <td className="py-1.5 text-gray-300">
+                        {day.lastRisk !== null ? (() => {
+                          const endD = new Date(`${day.key}T00:00:00`);
+                          const startD = new Date(endD);
+                          startD.setDate(endD.getDate() - ((day.days || 14) - 1));
+                          const fmt = (dt) =>
+                            dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                          return `${fmt(startD)} – ${fmt(endD)}`;
+                        })() : '–'}
                       </td>
                       <td className="py-1.5">
                         {day.lastRisk !== null ? (() => {
