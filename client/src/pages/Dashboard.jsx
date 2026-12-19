@@ -1810,14 +1810,14 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
 
           {/* Details table */}
           <div className="border-t border-gray-800/60 pt-3">
-            <table className="w-full text-[11px] sm:text-xs text-gray-300">
+            <table className="w-full table-fixed text-[11px] sm:text-xs text-gray-300">
               <thead>
                 <tr className="text-left text-gray-500">
-                  <th className="py-1">Date</th>
-                  <th className="py-1">Days</th>
-                  <th className="py-1">Analysis Period</th>
-                  <th className="py-1">Level</th>
-                  <th className="py-1 text-right">% (latest)</th>
+                  <th className="py-1 w-1/5">Date</th>
+                  <th className="py-1 w-1/5">Days</th>
+                  <th className="py-1 w-1/5">Analysis Period</th>
+                  <th className="py-1 w-1/5">Level</th>
+                  <th className="py-1 w-1/5 text-right">% (latest)</th>
                 </tr>
               </thead>
               <tbody>
