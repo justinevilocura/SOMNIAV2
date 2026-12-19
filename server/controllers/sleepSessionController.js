@@ -1,4 +1,5 @@
 import SleepSession from '../models/sleepSessionModel.js';
+import SleepLog from '../models/sleepLogModel.js';
 
 export const addSleepSession = async (req, res) => {
   const sleepSessions = req.body; // expecting an array of sleep session objects
@@ -284,6 +285,39 @@ export const getSleepHistory = async (req, res) => {
       user: userId,
       startTime: { $gte: sixtyDaysAgo }
     }).sort({ startTime: -1 });
+
+    // Merge manual SleepLog entries for days without a wearable SleepSession
+    try {
+      const manualLogs = await SleepLog.find({
+        user: userId,
+        date: { $gte: sixtyDaysAgo }
+      }).sort({ date: -1 });
+
+      manualLogs.forEach((log) => {
+        const logDay = new Date(log.date || log.bedtime);
+        if (isNaN(logDay.getTime())) return;
+        const logDayStr = logDay.toDateString();
+        const exists = sleepSessions.some(
+          (s) => new Date(s.endTime || s.startTime).toDateString() === logDayStr
+        );
+        if (!exists && typeof log.totalDurationMinutes === 'number' && log.totalDurationMinutes > 0) {
+          const endD = new Date(logDay);
+          endD.setHours(8, 0, 0, 0);
+          const startD = new Date(endD.getTime() - log.totalDurationMinutes * 60000);
+          sleepSessions.push({
+            _id: log._id,
+            user: log.user,
+            startTime: startD,
+            endTime: endD,
+            title: 'Manual Sleep Log',
+            stages: [],
+          });
+        }
+      });
+      sleepSessions.sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
+    } catch (mergeErr) {
+      console.warn('Could not merge manual SleepLogs:', mergeErr?.message);
+    }
 
     console.log(`Found ${sleepSessions.length} sleep sessions in last 60 days`);
 
