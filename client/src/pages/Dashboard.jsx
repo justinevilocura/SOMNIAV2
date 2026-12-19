@@ -1762,6 +1762,11 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
           {/* Bar chart */}
           <div className="overflow-x-auto">
             <div className="min-w-full sm:min-w-[520px]">
+              <div className="flex justify-end mb-2">
+                <span className="text-[11px] text-amber-400 font-medium">
+                  Moderate starts at 33%
+                </span>
+              </div>
               <div className="flex items-end gap-3 h-32">
                 {filteredHistory.map((day) => {
                   const barBg =
@@ -1804,6 +1809,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
               <thead>
                 <tr className="text-left text-gray-500">
                   <th className="py-1">Date</th>
+                  <th className="py-1">Days</th>
                   <th className="py-1">Level</th>
                   <th className="py-1 text-right">% (latest)</th>
                 </tr>
@@ -1815,6 +1821,9 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
                   .map((day) => (
                     <tr key={day.key} className="border-t border-gray-800/40">
                       <td className="py-1.5">{day.dateLabel}</td>
+                      <td className="py-1.5 text-gray-300">
+                        {day.lastRisk !== null ? `${day.days || 14} Days` : '–'}
+                      </td>
                       <td className="py-1.5">
                         {day.lastRisk !== null ? (() => {
                           const cat = day.lastPercent < 33 ? 'Low' : day.lastPercent < 66 ? 'Moderate' : 'High';
