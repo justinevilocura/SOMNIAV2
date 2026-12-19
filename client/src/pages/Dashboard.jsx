@@ -1582,9 +1582,13 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
             grouped[key] = {
               date: d,
               risks: [],
+              lastDays: item.windowDays || 14,
             };
           }
           grouped[key].risks.push(risk);
+          if (item.windowDays) {
+            grouped[key].lastDays = item.windowDays;
+          }
         }
       });
 
@@ -1611,6 +1615,7 @@ const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
             lastRisk,
             avgPercent,
             lastPercent,
+            days: entry.lastDays || 14,
           };
         });
 
