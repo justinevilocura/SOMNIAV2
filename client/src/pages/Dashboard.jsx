@@ -1114,7 +1114,7 @@ const StatisticsView = () => {
       averageSleepScore: sleepScore,
       sleepConsistency: consistency,
       sleepDebt: sleepDebt,
-      averageDuration: Math.round(avgDuration * 10) / 10,
+      averageDuration: avgDuration,
     };
   };
 
@@ -1432,10 +1432,12 @@ const StatisticsView = () => {
             <div className="flex justify-between items-center">
               <span className="text-gray-400">Avg Duration</span>
               <span className="text-white">
-                {formatValue(
-                  statistics.weekly.averageDuration,
-                  'hours'
-                )}
+                {(() => {
+                  const val = statistics.weekly.averageDuration || 0;
+                  const h = Math.floor(val);
+                  const m = Math.round((val - h) * 60);
+                  return `${h}h ${m}m`;
+                })()}
               </span>
             </div>
           </div>
