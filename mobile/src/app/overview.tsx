@@ -207,21 +207,44 @@ export default function OverviewScreen() {
       const token = await AsyncStorage.getItem('token');
       if (!token) return;
 
-      // 1. Get user sleep goal target (default 8.0 hours)
+      // 1. Get age-based sleep target (matching Sleep Reports & Sleep Goals)
       let targetSleepHours = 8.0;
+      const backendUrl =
+        process.env.EXPO_PUBLIC_API_URL || 'https://somniav2-production.up.railway.app';
       try {
-        const goalsStr = await AsyncStorage.getItem('sleepGoals');
-        if (goalsStr) {
-          const goals = JSON.parse(goalsStr);
-          if (goals.sleepDuration && typeof goals.sleepDuration === 'number') {
-            targetSleepHours = goals.sleepDuration;
+        const userRes = await fetch(`${backendUrl}/api/user/data`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const userJson = await userRes.json();
+        if (userJson?.success && userJson?.userData) {
+          const { age, birthdate } = userJson.userData;
+          let ageMonths = 25 * 12;
+          let ageYears = 25;
+          if (typeof age === 'number' && age > 0) {
+            ageYears = age;
+            ageMonths = age * 12;
+          } else if (birthdate) {
+            const birth = new Date(birthdate);
+            if (!isNaN(birth.getTime())) {
+              const now = new Date();
+              ageMonths =
+                (now.getFullYear() - birth.getFullYear()) * 12 +
+                (now.getMonth() - birth.getMonth());
+              ageYears = ageMonths / 12;
+            }
           }
+          if (ageMonths <= 3) targetSleepHours = 15.5;
+          else if (ageMonths <= 12) targetSleepHours = 14;
+          else if (ageYears <= 2) targetSleepHours = 12.5;
+          else if (ageYears <= 5) targetSleepHours = 11.5;
+          else if (ageYears <= 12) targetSleepHours = 10.5;
+          else if (ageYears <= 17) targetSleepHours = 9;
+          else if (ageYears <= 64) targetSleepHours = 8;
+          else targetSleepHours = 7.5;
         }
       } catch (_) {}
 
       // 2. Fetch sleep history from backend
-      const backendUrl =
-        process.env.EXPO_PUBLIC_API_URL || 'https://somniav2-production.up.railway.app';
 
       let allSessions: any[] = [];
       try {

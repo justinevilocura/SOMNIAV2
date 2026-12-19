@@ -29,6 +29,7 @@ interface RiskEntry {
   date: string;
   score: number; // 0..1
   percent: number; // 0..100
+  days?: number;
 }
 
 export default function AiAnalysisScreen() {
@@ -108,6 +109,7 @@ export default function AiAnalysisScreen() {
               date: s.createdAt || s.date || new Date().toISOString(),
               score: norm,
               percent: Math.round(norm * 100),
+              days: s.windowDays || 14,
             };
           });
           setRiskHistory(mapped);
@@ -201,7 +203,12 @@ export default function AiAnalysisScreen() {
         setCurrentRisk(norm);
         setLastUpdated(nowIso);
         setRiskHistory((prev) => [
-          { date: nowIso, score: norm, percent: Math.round(norm * 100) },
+          {
+            date: nowIso,
+            score: norm,
+            percent: Math.round(norm * 100),
+            days: selectedPeriod,
+          },
           ...prev,
         ]);
         Toast.show({
@@ -243,7 +250,7 @@ export default function AiAnalysisScreen() {
   const buildWeekBars = () => {
     const today = new Date();
     const offsetDays = weekTab === 'this' ? 0 : 7;
-    const days: { label: string; dateStr: string; percent: number | null }[] = [];
+    const days: { label: string; dateStr: string; percent: number | null; days?: number }[] = [];
 
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
@@ -251,7 +258,7 @@ export default function AiAnalysisScreen() {
       const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       const dateStr = d.toDateString();
       const match = riskHistory.find((r) => new Date(r.date).toDateString() === dateStr);
-      days.push({ label, dateStr, percent: match ? match.percent : null });
+      days.push({ label, dateStr, percent: match ? match.percent : null, days: match?.days });
     }
     return days;
   };
@@ -496,8 +503,7 @@ export default function AiAnalysisScreen() {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.thresholdLabel}>Moderate starts at 33%</Text>
-          <View style={styles.thresholdLine} />
+          <Text style={[styles.thresholdLabel, { marginBottom: 12 }]}>Moderate starts at 33%</Text>
 
           {/* 7-day bars */}
           <View style={styles.barsRow}>
@@ -529,6 +535,13 @@ export default function AiAnalysisScreen() {
 
           {/* Daily List */}
           <View style={{ marginTop: 14 }}>
+            <View style={[styles.historyRow, { borderTopWidth: 0, paddingVertical: 8 }]}>
+              <Text style={{ color: '#64748b', fontSize: 10, fontWeight: '700', flex: 1 }}>Date</Text>
+              <Text style={{ color: '#64748b', fontSize: 10, fontWeight: '700', flex: 0.8, textAlign: 'center' }}>Days</Text>
+              <Text style={{ color: '#64748b', fontSize: 10, fontWeight: '700', flex: 1.7, textAlign: 'center' }}>Analysis Period</Text>
+              <Text style={{ color: '#64748b', fontSize: 10, fontWeight: '700', flex: 1.1, textAlign: 'center' }}>Level</Text>
+              <Text style={{ color: '#64748b', fontSize: 10, fontWeight: '700', flex: 0.7, textAlign: 'right' }}>%</Text>
+            </View>
             {[...weekBars].reverse().map((b, idx) => {
               const val = b.percent;
               const cat =
@@ -550,17 +563,38 @@ export default function AiAnalysisScreen() {
                   ? '#f87171'
                   : '#94a3b8';
 
+              const usedDays = b.days || 14;
+              const periodStr = (() => {
+                if (val === null) return '—';
+                const endD = new Date(b.dateStr);
+                const startD = new Date(endD);
+                startD.setDate(endD.getDate() - (usedDays - 1));
+                const fmt = (dt: Date) =>
+                  dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                return `${fmt(startD)} – ${fmt(endD)}`;
+              })();
+
               return (
                 <View key={idx} style={styles.historyRow}>
-                  <Text style={styles.historyRowDate}>{b.label}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Text style={[styles.historyRowDate, { flex: 1, fontSize: 11 }]} numberOfLines={1}>
+                    {b.label}
+                  </Text>
+                  <Text style={{ color: '#cbd5e1', fontSize: 11, flex: 0.8, textAlign: 'center' }} numberOfLines={1}>
+                    {val !== null ? `${usedDays}d` : '—'}
+                  </Text>
+                  <Text style={{ color: '#94a3b8', fontSize: 10, flex: 1.7, textAlign: 'center' }} numberOfLines={1}>
+                    {periodStr}
+                  </Text>
+                  <View style={{ flex: 1.1, alignItems: 'center' }}>
                     <View style={[styles.historyBadge, { backgroundColor: catBg }]}>
-                      <Text style={[styles.historyBadgeText, { color: catColor }]}>{cat}</Text>
+                      <Text style={[styles.historyBadgeText, { color: catColor, fontSize: 10 }]}>
+                        {cat}
+                      </Text>
                     </View>
-                    <Text style={styles.historyRowPct}>
-                      {val !== null ? `${val}%` : '—'}
-                    </Text>
                   </View>
+                  <Text style={[styles.historyRowPct, { flex: 0.7, width: undefined, fontSize: 12 }]}>
+                    {val !== null ? `${val}%` : '—'}
+                  </Text>
                 </View>
               );
             })}
