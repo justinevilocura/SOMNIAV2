@@ -897,19 +897,30 @@ const StatisticsView = () => {
     }
 
     const now = new Date();
-    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const oneYearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+    const sundayStart = new Date(now);
+    sundayStart.setDate(now.getDate() - now.getDay());
+    sundayStart.setHours(0, 0, 0, 0);
+    const saturdayEnd = new Date(sundayStart);
+    saturdayEnd.setDate(sundayStart.getDate() + 6);
+    saturdayEnd.setHours(23, 59, 59, 999);
 
-    const weeklySessions = sessions.filter(
-      (s) => new Date(s.endTime || s.startTime) >= oneWeekAgo
-    );
-    const monthlySessions = sessions.filter(
-      (s) => new Date(s.endTime || s.startTime) >= oneMonthAgo
-    );
-    const yearlySessions = sessions.filter(
-      (s) => new Date(s.endTime || s.startTime) >= oneYearAgo
-    );
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    const yearStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+    const yearEnd = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
+
+    const weeklySessions = sessions.filter((s) => {
+      const d = new Date(s.endTime || s.startTime);
+      return d >= sundayStart && d <= saturdayEnd;
+    });
+    const monthlySessions = sessions.filter((s) => {
+      const d = new Date(s.endTime || s.startTime);
+      return d >= monthStart && d <= monthEnd;
+    });
+    const yearlySessions = sessions.filter((s) => {
+      const d = new Date(s.endTime || s.startTime);
+      return d >= yearStart && d <= yearEnd;
+    });
 
     return {
       weekly: calculateWeeklyStats(weeklySessions),
@@ -1064,10 +1075,10 @@ const StatisticsView = () => {
         : totalDuration / sessions.length;
     const sleepScore = Math.round(totalQualityScore / sessions.length);
     const consistency = (() => {
-      if (sleepDurations.length <= 1) return sleepDurations.length === 1 ? 100 : 0;
-      const meanDur = sleepDurations.reduce((a, b) => a + b, 0) / sleepDurations.length;
+      if (dailyDurations.length <= 1) return dailyDurations.length === 1 ? 100 : 0;
+      const meanDur = dailyDurations.reduce((a, b) => a + b, 0) / dailyDurations.length;
       const avgDev =
-        sleepDurations.reduce((acc, d) => acc + Math.abs(d - meanDur), 0) / sleepDurations.length;
+        dailyDurations.reduce((acc, d) => acc + Math.abs(d - meanDur), 0) / dailyDurations.length;
       return Math.max(30, Math.min(100, Math.round(100 - avgDev * 15)));
     })();
     const getTargetByAge = (age, birthdate) => {
