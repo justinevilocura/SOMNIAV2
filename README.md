@@ -2,88 +2,125 @@
   <img src="https://cit.edu/wp-content/uploads/2023/07/cit-logo.png" alt="CIT LOGO" />
 </p>
 
-note:
-branch- android is for android users
-, branch- ios is for apple users
+<h1 align="center">SOMNiA 2.0</h1>
+<p align="center">
+  <strong>AI-Powered Sleep Monitoring, Wearable Analytics & Insomnia Risk Prediction Platform</strong>
+</p>
 
-## 🚀 How to Run the Project
+---
 
-Follow these steps to set up and run the different components of the SOMNiA ecosystem.
+## 📘 Project Description
 
-### 1. Backend & Web Services
-Open separate terminal instances for each service and run the following commands:
+**SOMNiA 2.0** is a centralized web and mobile platform developed by a team of four students at **Cebu Institute of Technology – University (College of Computer Studies)** as part of both the **Software Engineering** and **Undergraduate Research** courses.
 
+SOMNiA consolidates sleep and physiological data from **Android Health Connect** and **Apple HealthKit**, standardizes and cleans multi-source wearable records, and uses a hybrid **PyTorch 1D-CNN + LSTM (`InsomniaNet`)** model alongside clinical heuristic calibration to detect early indicators of **insomnia risk** and **burnout**.
 
-<summary<b>🖥️ Server (Backend)</b></summary>
+### Core Objectives
+- Deliver a fully functional cross-platform **Web**, **Android**, and **iOS** sleep-health ecosystem.
+- Support academic research through standardized, real-world wearable data collection and cleaning.
+- Provide actionable insights into users' sleep architecture, sleep debt, stress levels, and insomnia risk.
 
-BACKEND
+---
+
+## 🌐 Deployment & Repository Branches
+
+| Component | Platform / Branch | Notes |
+| :--- | :--- | :--- |
+| **Web Client** | `main` branch (Vercel) | React 19 + Vite 6 + Tailwind CSS 4 + Recharts |
+| **Backend API** | `main` branch (Railway) | Node.js (ESM) + Express 5 + MongoDB (Mongoose) |
+| **AI Microservice** | `main` branch (FastAPI) | Python + FastAPI + PyTorch (`InsomniaNet` CNN-LSTM) |
+| **Mobile (Android)** | `android` branch (Expo / EAS APK) | React Native + Expo SDK 53 + Android Health Connect |
+| **Mobile (iOS)** | `ios` branch (Xcode / TestFlight) | React Native + Expo SDK 53 + Apple HealthKit |
+
+> **Note:** Use the **`android`** branch for Android builds/development and the **`ios`** branch for Apple iOS builds/development.
+
+---
+
+## ✨ Key Features
+
+- **Authentication & Security:** Email/Password registration & login, Google OAuth 2.0 (Web & Android), 6-digit email OTP verification, password reset, and mobile Account & Privacy management (Change Password & Delete Account).
+- **Wearable Health Sync:** Automatic permission handling and cloud sync for sleep stages (`Awake`, `Light`, `Deep`, `REM`), heart rate, steps, exercise sessions, blood pressure, and SpO₂.
+- **Dashboards & Analytics:**
+  - **Mobile:** Home Dashboard, Sleep Overview (Recovery Score, Sleep Risk, Sleep Debt), Sleep Reports (Weekly Summary, Self-Reported Stress Level, Stage Breakdown, Sleep Insights), Burnout & Fatigue Engine, Scheduler, Sleep Log & Weekly Assessment, Sleep Diary, and Personalized Sleep Recommendations.
+  - **Web:** Health Overview, Sleep History & Weekly Pattern Analysis (`Last 7 days` / `Previous 7 days`), Statistical Sleep Metrics (Weekly, Monthly, Yearly), and Sleep Tips.
+- **AI Insomnia Risk Prediction:** Selectable **7-, 14-, or 30-day** analysis windows, risk progress bar (**Low**, **Moderate**, **High**), raw confidence score (`0.000–1.000`), and **Insomnia Risk History** chart & table.
+- **Proactive Notifications:** Local scheduled bedtime reminders, daily sync reminders, recovery tips, and Sleep Debt Wellness Alerts with customizable preferences.
+
+---
+
+## 🚀 How to Run Locally
+
+### 1. Backend, Web & AI Services
+Open separate terminal instances for each service:
+
+#### Backend (`server/`)
 ```bash
 cd server
 npm install
 npm run server
+```
 
-WEB
-''bash
+#### Web Client (`client/`)
+```bash
 cd client
 npm install
 npm run dev
+```
 
-AI
-''bash
+#### AI Service (`ai_service/`)
+```bash
 cd ai_service
 python -m venv venv
-# On Windows PowerShell/CMD:
+
+# On Windows (PowerShell/CMD):
 venv\Scripts\activate
 # On Mac/Linux:
 source venv/bin/activate
 
 pip install -r requirements.txt
 uvicorn app.main:app --reload
+```
 
-2. Mobile App (Android)
-⚠️ Prerequisite: Ensure your backend services (server and ai_service) are already up and running before starting the mobile app.
+---
 
-1. Open the Android Project:
-Open Android Studio. Locate and open the folder named android inside your somnia project directory.
+### 2. Mobile App (Android)
+> **Prerequisite:** Ensure your backend services (`server` and `ai_service`) or deployed URLs are reachable before starting the mobile app.
 
-2. Launch the Emulator:
-Inside Android Studio, do not click the main "Play/Run" button at the top.
-Instead, open the Device Manager.
-Find your virtual device and click the Run/Launch button next to it to start the emulator. Wait for the virtual phone to fully boot up.
+1. Switch to the Android branch:
+   ```bash
+   git checkout android
+   ```
+2. Open **Android Studio → Device Manager** and launch your Android Emulator (or connect a physical Android phone with **USB Debugging** enabled).
+3. Install dependencies and run the app:
+   ```bash
+   cd mobile
+   npm install
+   JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" npm run android
+   ```
+   *(If the development build is already installed on your device/emulator, run `npx expo start --dev-client` for fast refresh.)*
 
-3. Install Mobile Dependencies:
-Open your terminal (VS Code or your preferred terminal application) and navigate into the mobile directory:
-''bash
-cd mobile
-npm install
+---
 
-4. Build and Run the App:
-With the emulator running in the background, run the specific command to compile the app using the Android Studio Java Runtime:
-''bash
-JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" npm run android
+### 3. Mobile App (iOS — macOS Only)
+1. Switch to the iOS branch and install dependencies:
+   ```bash
+   git checkout ios
+   cd mobile
+   npm install
+   cd ios && pod install && cd ..
+   ```
+2. Build and run on a connected physical iPhone (required for Apple HealthKit):
+   ```bash
+   npx expo run:ios --device --configuration Release
+   ```
 
-
-
-## 📘 Project Description
-
-*SOMNiA* is a dual-purpose project developed by a team of three students as part of both the **Software Engineering** and **Undergraduate Research** courses.
-
-SOMNiA is an **AI-powered system** designed to monitor and analyze sleep-related data from smartphones and wearable devices. Its core objective is to detect early indicators of **insomnia** and other sleep disorders through continuous data collection and machine learning-based analysis.
-
-The project aims to:
-- Deliver a fully functional mobile and web-based software solution
-- Support academic research through real-world data collection
-- Provide actionable insights into users' sleep behaviors and patterns
-
-
+---
 
 ## 👥 Team Members
-| **Developers**                    | **Roles**                    |
-| ----------------------------------| -----------------------------|
-| Acero, Ryle Fritz T.              | Front-End Developer (Mobile) |
-| Unabia, Frances Lghe P.           | Front-End Developer (Mobile) |
-| Vilocura, Justine C.              | Full Stack Developer         |
-| Yungco, Riggy Maryl L.            | Front-End Developer (Mobile) |
 
-
-
+| Developer | Role |
+| :--- | :--- |
+| **Acero, Ryle Fritz T.** | Front-End Developer (Mobile) |
+| **Unabia, Frances Lghe P.** | Front-End Developer (Mobile) |
+| **Vilocura, Justine C.** | Full Stack Developer |
+| **Yungco, Riggy Maryl L.** | Front-End Developer (Mobile) |
