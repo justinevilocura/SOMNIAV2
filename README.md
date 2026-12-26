@@ -28,7 +28,7 @@ SOMNiA consolidates sleep and physiological data from **Android Health Connect**
 
 | Component | Platform / Branch | Notes |
 | :--- | :--- | :--- |
-| **Web Client** | `main` branch (Vercel) | [somniav-2.vercel.app](https://somniav-2.vercel.app/) — React 19 + Vite 6 + Tailwind CSS 4 + Recharts |
+| **Web Client** | `main` branch (Vercel) | React 19 + Vite 6 + Tailwind CSS 4 + Recharts |
 | **Backend API** | `main` branch (Railway) | Node.js (ESM) + Express 5 + MongoDB (Mongoose) |
 | **AI Microservice** | `main` branch (FastAPI) | Python + FastAPI + PyTorch (`InsomniaNet` CNN-LSTM) |
 | **Mobile (Android)** | `android` branch (Expo / EAS APK) | React Native + Expo SDK 53 + Android Health Connect |
