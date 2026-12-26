@@ -11,7 +11,7 @@
 
 ## 📘 Project Description
 
-**SOMNiA 2.0** is a centralized web and mobile platform developed by a team of four students at **Cebu Institute of Technology – University (College of Computer Studies)** as part of both the **Software Engineering** and **Undergraduate Research** courses.
+**SOMNiA 2.0** is a centralized web and mobile platform developed by a team of four **Information Technology (IT)** students at **Cebu Institute of Technology – University (College of Computer Studies)** as part of their IT capstone and undergraduate research.
 
 SOMNiA consolidates sleep and physiological data from **Android Health Connect** and **Apple HealthKit**, standardizes and cleans multi-source wearable records, and uses a hybrid **PyTorch 1D-CNN + LSTM (`InsomniaNet`)** model alongside clinical heuristic calibration to detect early indicators of **insomnia risk** and **burnout**.
 
