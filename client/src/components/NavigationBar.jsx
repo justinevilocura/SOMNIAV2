@@ -18,7 +18,7 @@ import {
 const NavigationBar = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userData, isLoggedin, logout } = useContext(AppContext);
+  const { userData, isLoggedin, logout, backendUrl } = useContext(AppContext);
   axios.defaults.withCredentials = true;
 
   const scrollToSection = (sectionId) => {

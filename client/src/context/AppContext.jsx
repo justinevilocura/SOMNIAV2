@@ -106,7 +106,7 @@ export const AppContextProvider = (props) => {
         return true;
       }
       return false;
-    } catch (error) {
+    } catch {
       toast.error("Logout failed");
       return false;
     }

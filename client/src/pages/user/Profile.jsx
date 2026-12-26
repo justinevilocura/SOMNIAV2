@@ -174,7 +174,7 @@ const Profile = () => {
         img.src = event.target.result;
       };
       reader.readAsDataURL(file);
-    } catch (error) {
+    } catch {
       setIsUploading(false);
       toast.error('Failed to read image file');
     }
@@ -229,11 +229,6 @@ const Profile = () => {
       </div>
     );
   }
-
-  const isVerified =
-    userData?.isAccountVerified ||
-    userData?.isVerified ||
-    userData?.emailVerified;
 
   const age = calculateAge(userData?.birthdate, userData?.age);
   const gender = userData?.gender || 'Not set';

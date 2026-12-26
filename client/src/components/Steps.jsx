@@ -20,7 +20,6 @@ const Step = () => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [lastUpdated, setLastUpdated] = useState(null);
 
   const fetchStepData = async () => {
     try {
@@ -66,8 +65,6 @@ const Step = () => {
           trendValue,
           trendLabel,
         });
-
-        setLastUpdated(new Date());
       } else {
         setError('Failed to fetch step data');
       }

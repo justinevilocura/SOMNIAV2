@@ -98,7 +98,6 @@ const SleepHistoryView = () => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [lastUpdated, setLastUpdated] = useState(null);
 
   const fetchSleepHistory = async () => {
     try {
@@ -112,7 +111,7 @@ const SleepHistoryView = () => {
           withCredentials: true,
           timeout: 15000,
         });
-      } catch (detailedError) {
+      } catch {
         // Fallback to basic stats if history endpoint doesn't exist
         response = await axios.get(`${backendUrl}/api/sleepSession/stats`, {
           withCredentials: true,
@@ -132,7 +131,6 @@ const SleepHistoryView = () => {
         }
 
         setSleepHistory(calculatedHistory);
-        setLastUpdated(new Date());
       } else {
         setError('Unable to load sleep history');
       }
@@ -586,8 +584,7 @@ const SleepHistoryView = () => {
             return { target: 7.5, range: '7–8 hrs' };
           };
 
-          const { userData: ctxUser } = useContext(AppContext) || {};
-          const baseline = getAgeBaseline(ctxUser?.age, ctxUser?.birthdate);
+          const baseline = getAgeBaseline(statsUser?.age, statsUser?.birthdate);
           const targetSleepHours = baseline.target;
           const recommendedRange = baseline.range;
           const tHrs = Math.floor(targetSleepHours);
@@ -824,7 +821,6 @@ const StatisticsView = () => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [lastUpdated, setLastUpdated] = useState(null);
 
   const fetchSleepStatistics = async () => {
     try {
@@ -841,7 +837,7 @@ const StatisticsView = () => {
             timeout: 10000,
           }
         );
-      } catch (detailedError) {
+      } catch {
         response = await axios.get(`${backendUrl}/api/sleepSession/stats`, {
           withCredentials: true,
           timeout: 10000,
@@ -860,7 +856,6 @@ const StatisticsView = () => {
         }
 
         setStatistics(calculatedStats);
-        setLastUpdated(new Date());
       } else {
         setError('Unable to load sleep statistics');
       }
@@ -1281,36 +1276,6 @@ const StatisticsView = () => {
     };
   };
 
-  const calculateConsistency = (sleepStartMinutes, sleepDurations = []) => {
-    if (sleepStartMinutes.length < 2) return 50;
-
-    const avgTime =
-      sleepStartMinutes.reduce((sum, time) => sum + time, 0) / sleepStartMinutes.length;
-    const variance =
-      sleepStartMinutes.reduce(
-        (sum, time) => sum + Math.pow(time - avgTime, 2),
-        0
-      ) / sleepStartMinutes.length;
-    const bedtimeStdMins = Math.sqrt(variance);
-
-    // Also factor in duration variance & circadian alignment (optimal bedtime window ~9 PM - 12:30 AM)
-    let durStdHrs = 0;
-    if (sleepDurations.length >= 2) {
-      const avgDur =
-        sleepDurations.reduce((s, d) => s + d, 0) / sleepDurations.length;
-      const durVar =
-        sleepDurations.reduce((s, d) => s + Math.pow(d - avgDur, 2), 0) /
-        sleepDurations.length;
-      durStdHrs = Math.sqrt(durVar);
-    }
-
-    // Penalize severe delayed circadian anchor (after 1:00 AM = 1500 mins)
-    const lateBedPenalty = avgTime > 1500 ? Math.min(20, ((avgTime - 1500) / 120) * 15) : 0;
-
-    const score = 100 - (bedtimeStdMins / 60) * 18 - durStdHrs * 12 - lateBedPenalty;
-    return Math.max(0, Math.min(100, Math.round(score)));
-  };
-
   const formatValue = (value, type) => {
     switch (type) {
       case 'score':
@@ -1543,7 +1508,7 @@ const StatisticsView = () => {
 /* ------------------------- INSOMNIA RISK HISTORY ------------------------- */
 
 const InsomniaRiskHistory = ({ refreshKey = 0 }) => {
-  const { backendUrl, userData: statsUser } = useContext(AppContext);
+  const { backendUrl } = useContext(AppContext);
   const [history, setHistory] = useState([]);
   const [weekFilter, setWeekFilter] = useState('thisWeek'); // 'thisWeek' | 'lastWeek'
   const [loading, setLoading] = useState(true);

@@ -22,7 +22,6 @@ const SleepSession = () => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [lastUpdated, setLastUpdated] = useState(null);
 
   const fetchSleepData = async () => {
     try {
@@ -63,7 +62,6 @@ const SleepSession = () => {
           ...processedData,
           ...trendInfo
         });
-        setLastUpdated(new Date());
       } else {
         console.log('API returned success: false');
         setError('Failed to fetch sleep data');
@@ -164,23 +162,6 @@ const SleepSession = () => {
     return `${hours}h ${mins}m`;
   };
 
-  const formatSessionTime = (startTime, endTime) => {
-    if (!startTime || !endTime) return '';
-    
-    const start = startTime.toLocaleTimeString('en-US', { 
-      hour: 'numeric', 
-      minute: '2-digit',
-      hour12: true 
-    });
-    const end = endTime.toLocaleTimeString('en-US', { 
-      hour: 'numeric', 
-      minute: '2-digit',
-      hour12: true 
-    });
-    
-    return `${start} - ${end}`;
-  };
-
   useEffect(() => {
     fetchSleepData();
 
@@ -191,10 +172,6 @@ const SleepSession = () => {
 
     return () => clearInterval(interval);
   }, [backendUrl]);
-
-  const handleRefresh = () => {
-    fetchSleepData();
-  };
 
   if (loading && !sleepData.latestSessionMinutes) {
     return (
